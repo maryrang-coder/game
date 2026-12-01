@@ -269,9 +269,9 @@ body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,trans
 <!-- 문항별 누적 통계 모달 -->
 <div id="quiz-usage-stats-modal" class="fixed inset-0 bg-slate-900/80 z-[85] hidden items-center justify-center p-4">
  <div class="modal-card pixel-box bg-white max-w-4xl w-full p-5 rounded-2xl space-y-4 border-violet-400 max-h-[92vh] overflow-y-auto">
-  <div class="flex justify-between items-center gap-2"><div><h3 class="text-xl font-bold text-violet-900">📊 문항별 누적 출제·응답 통계</h3><p class="text-xs text-slate-500 mt-1">여러 차례의 게임에서 누적된 출제 횟수와 정답·오답 기록입니다.</p></div><button onclick="closeQuizUsageStats()" class="pixel-btn bg-slate-200 px-3 py-2 rounded">✕</button></div>
+  <div class="flex justify-between items-center gap-2"><div><h3 class="text-xl font-bold text-violet-900">📊 문항별 누적 출제·응답 통계</h3><p class="text-xs text-slate-500 mt-1">모든 기기에서 진행된 게임의 출제 횟수, 정답·오답 횟수 및 선지별 오답 분포입니다.</p></div><button onclick="closeQuizUsageStats()" class="pixel-btn bg-slate-200 px-3 py-2 rounded">✕</button></div>
   <div id="quiz-usage-stats-summary" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
-  <div class="flex flex-wrap gap-2"><button onclick="downloadWrongRateReport()" class="pixel-btn bg-sky-200 px-3 py-2 rounded text-xs">⬇️ 오답률 다운로드</button><button onclick="resetAllWrongRates()" class="pixel-btn bg-rose-200 px-3 py-2 rounded text-xs">🧹 오답률 전체 초기화</button></div>
+  <div class="flex flex-wrap gap-2"><button onclick="refreshQuizUsageStatsFromServer()" class="pixel-btn bg-emerald-200 px-3 py-2 rounded text-xs">🔄 서버 통계 새로고침</button><button onclick="downloadWrongRateReport()" class="pixel-btn bg-sky-200 px-3 py-2 rounded text-xs">⬇️ 오답률 다운로드</button><button onclick="resetAllWrongRates()" class="pixel-btn bg-rose-200 px-3 py-2 rounded text-xs">🧹 오답률 전체 초기화</button></div>
   <div class="flex flex-wrap items-center gap-2"><input id="quiz-stats-search" oninput="renderQuizUsageStats()" class="flex-1 min-w-[180px] border-2 border-violet-200 rounded-lg p-2 text-sm" placeholder="문제 내용 또는 출제자 검색"><select id="quiz-stats-sort" onchange="renderQuizUsageStats()" class="border-2 border-violet-200 rounded-lg p-2 text-sm"><option value="asked">출제 횟수순</option><option value="accuracy">오답률 높은 순</option><option value="wrong">오답 횟수순</option><option value="wrongChoice">오답 선택지 많은 순</option></select></div>
   <div id="quiz-usage-stats-list" class="space-y-3"></div>
   <button onclick="closeQuizUsageStats()" class="w-full pixel-btn bg-slate-200 py-3 rounded-lg">닫기</button>
@@ -397,6 +397,59 @@ try {
 }
 function getCurrentAnonymousUserId() { return currentAnonymousUserId; }
 
+// 오프라인/동기화 대기 중 발생한 통계 증가분을 기기 로컬에 안전하게 보관하여 유실을 방지합니다.
+const PENDING_USAGE_QUEUE_KEY = 'korean_grammar_pending_usage_queue_v1';
+function loadPendingUsageQueue() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PENDING_USAGE_QUEUE_KEY) || '{}');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch (e) {
+    return {};
+  }
+}
+function savePendingUsageQueue(queue) {
+  try {
+    localStorage.setItem(PENDING_USAGE_QUEUE_KEY, JSON.stringify(queue));
+  } catch (e) {
+    console.warn('통계 대기열 저장 실패:', e);
+  }
+}
+function enqueuePendingUsage(quizId, isCorrect, wrongChoiceKey) {
+  const key = String(quizId);
+  const queue = loadPendingUsageQueue();
+  if (!queue[key]) {
+    queue[key] = { asked: 0, correct: 0, wrongCounts: {} };
+  }
+  queue[key].asked += 1;
+  if (isCorrect) queue[key].correct += 1;
+  if (!isCorrect && wrongChoiceKey) {
+    queue[key].wrongCounts[wrongChoiceKey] = (queue[key].wrongCounts[wrongChoiceKey] || 0) + 1;
+  }
+  savePendingUsageQueue(queue);
+}
+function mergePendingUsageIntoLocalBank() {
+  const queue = loadPendingUsageQueue();
+  const keys = Object.keys(queue);
+  if (!keys.length) return;
+  quizBank = quizBank.map(q => {
+    const pending = queue[String(q.id)];
+    if (!pending) return q;
+    const base = compactWrongStats(q.usageStats || {}, q.options);
+    const mergedWrongCounts = { ...base.wrongCounts };
+    Object.entries(pending.wrongCounts || {}).forEach(([k, v]) => {
+      mergedWrongCounts[k] = Number(mergedWrongCounts[k] || 0) + Number(v || 0);
+    });
+    return {
+      ...q,
+      usageStats: compactWrongStats({
+        asked: base.asked + Number(pending.asked || 0),
+        correct: base.correct + Number(pending.correct || 0),
+        wrongCounts: mergedWrongCounts
+      }, q.options)
+    };
+  });
+}
+
 function setCloudStatus(message, colorClass) {
   const el = document.getElementById('cloud-sync-status');
   if (!el) return;
@@ -417,9 +470,6 @@ window.quizIdentityReady = (async function initFirebaseSync() {
     return;
   }
 
-  // 다운로드한 HTML을 file://로 직접 열면 브라우저의 보안 정책상
-  // Firebase 모듈을 불러오지 못할 수 있습니다. 이 경우 게임은 로컬 저장으로 실행하고,
-  // 공용 서버 동기화는 웹 호스팅 주소(https://)에서 사용하도록 안내합니다.
   if (location.protocol === 'file:') {
     setCloudStatus('💾 로컬 파일 실행 중 · 공용 서버는 웹 주소에서 사용', 'bg-amber-100 text-amber-900 border-amber-300');
     return;
@@ -440,7 +490,7 @@ window.quizIdentityReady = (async function initFirebaseSync() {
     const { getAuth, signInAnonymously } = authSdk;
     const {
       getFirestore, collection, doc, setDoc, deleteDoc,
-      onSnapshot, getDocs, writeBatch, runTransaction
+      onSnapshot, getDocs, writeBatch, runTransaction, increment
     } = firestoreSdk;
 
     const app = initializeApp(firebaseConfig);
@@ -455,6 +505,7 @@ window.quizIdentityReady = (async function initFirebaseSync() {
     const quizCollection = collection(db, 'artifacts', appId, 'public', 'data', 'quizzes');
     const errorReportCollection = collection(db, 'artifacts', appId, 'public', 'data', 'quizErrorReports');
     window.errorReportsReady = new Promise((resolve) => { window.resolveErrorReportsReady = resolve; });
+
     window.submitQuizErrorReportToCloud = async (report) => {
       const reportId = (crypto.randomUUID ? crypto.randomUUID() : 'report-' + Date.now() + '-' + Math.random().toString(36).slice(2));
       await setDoc(doc(errorReportCollection, reportId), { ...report, reporterUid: currentAnonymousUserId, reportedAt: Date.now() });
@@ -468,6 +519,7 @@ window.quizIdentityReady = (async function initFirebaseSync() {
         await batch.commit();
       }
     };
+
     onSnapshot(errorReportCollection, (snapshot) => {
       quizErrorReports = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
       quizErrorReports.sort((a, b) => Number(b.reportedAt || 0) - Number(a.reportedAt || 0));
@@ -475,12 +527,10 @@ window.quizIdentityReady = (async function initFirebaseSync() {
       updateQuizErrorReportNotifications();
       if (window.resolveErrorReportsReady) window.resolveErrorReportsReady();
     }, (error) => {
-      // 오류 신고 연결 오류는 화면 상단 전역 알림으로 띄우지 않고 콘솔에만 기록합니다.
-      // 신고 건수는 '오류 신고 확인' 버튼의 배지로만 표시합니다.
       console.error('오류 신고 실시간 수신 실패:', error);
       if (window.resolveErrorReportsReady) window.resolveErrorReportsReady();
     });
-    // 현재 공용 퀴즈 컬렉션의 문서 수와 직렬화 기준 추정 용량을 조회합니다.
+
     window.getFirebaseStorageReport = async () => {
       const snapshot = await getDocs(quizCollection);
       const encoder = new TextEncoder();
@@ -495,48 +545,157 @@ window.quizIdentityReady = (async function initFirebaseSync() {
       rows.sort((a, b) => b.bytes - a.bytes);
       return { documentCount: snapshot.size, totalBytes, largest: rows.slice(0, 5), checkedAt: Date.now() };
     };
+
     let initialMigrationStarted = false;
 
+    // Firestore는 undefined 필드 값을 허용하지 않으므로 저장 전 정제합니다.
+    function sanitizeForFirestore(obj) {
+      const clean = {};
+      Object.entries(obj || {}).forEach(([k, v]) => {
+        if (v !== undefined) clean[k] = v;
+      });
+      return clean;
+    }
+
     window.addQuizToCloud = async (quiz) => {
-      const payload = { ...quiz, timestamp: Date.now() };
+      const payload = sanitizeForFirestore({
+        ...quiz,
+        usageStats: compactWrongStats(quiz.usageStats || { asked: 0, correct: 0, wrongCounts: {} }, quiz.options),
+        timestamp: Date.now()
+      });
       await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'quizzes', String(quiz.id)), payload);
     };
 
+    // 문제 수정 시에도 기존에 서버에 누적된 통계(usageStats)가 덮어쓰여 초기화되지 않도록 트랜잭션으로 보호합니다.
     window.updateQuizInCloud = async (quiz) => {
-      const payload = { ...quiz, timestamp: Date.now() };
-      await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'quizzes', String(quiz.id)), payload);
+      const ref = doc(db, 'artifacts', appId, 'public', 'data', 'quizzes', String(quiz.id));
+      await runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(ref);
+        const existingStats = snapshot.exists() ? (snapshot.data().usageStats || quiz.usageStats) : quiz.usageStats;
+        const payload = sanitizeForFirestore({
+          ...quiz,
+          usageStats: compactWrongStats(existingStats || { asked: 0, correct: 0, wrongCounts: {} }, quiz.options),
+          timestamp: Date.now()
+        });
+        transaction.set(ref, payload);
+      });
     };
 
     window.deleteQuizFromCloud = async (id) => {
       await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'quizzes', String(id)));
     };
 
-    // 오답은 개별 이력 대신 선택지 번호별 누적 횟수만 저장해 문서 크기를 줄입니다.
-    window.recordQuizUsageInCloud = async (quizId, isCorrect, wrongChoiceKey) => {
+    // 여러 기기가 동시에 같은 문항을 풀더라도 통계가 누락되지 않도록 원자적 증가(increment)와 문항 부재 시 자동 복구(set merge)를 수행합니다.
+    window.recordQuizUsageInCloud = async (quizId, isCorrect, wrongChoiceKey, fallbackQuiz) => {
       const ref = doc(db, 'artifacts', appId, 'public', 'data', 'quizzes', String(quizId));
+      const updateFields = {
+        'usageStats.asked': increment(1),
+        'usageStats.correct': increment(isCorrect ? 1 : 0)
+      };
+      if (!isCorrect && wrongChoiceKey) {
+        updateFields[`usageStats.wrongCounts.${wrongChoiceKey}`] = increment(1);
+      }
+
       await runTransaction(db, async (transaction) => {
         const snapshot = await transaction.get(ref);
-        if (!snapshot.exists()) return;
-        const data = snapshot.data();
-        const current = data.usageStats || {};
-        const compact = compactWrongStats(current, data.options);
-        const wrongCounts = { ...compact.wrongCounts };
-        if (!isCorrect && wrongChoiceKey) wrongCounts[wrongChoiceKey] = Number(wrongCounts[wrongChoiceKey] || 0) + 1;
-        transaction.update(ref, {
-          usageStats: {
-            asked: Number(current.asked || 0) + 1,
-            correct: Number(current.correct || 0) + (isCorrect ? 1 : 0),
-            wrongCounts
-          }
-        });
+        if (!snapshot.exists()) {
+          // 기본 문제 등이 서버 문서로 아직 생성되지 않은 상태라면 문서를 생성하면서 통계를 기록합니다.
+          const baseQuiz = fallbackQuiz || quizBank.find(q => String(q.id) === String(quizId)) || DEFAULT_QUIZZES.find(q => String(q.id) === String(quizId));
+          if (!baseQuiz) return;
+          const wrongCounts = {};
+          if (!isCorrect && wrongChoiceKey) wrongCounts[wrongChoiceKey] = 1;
+          const newDoc = sanitizeForFirestore({
+            ...baseQuiz,
+            timestamp: Date.now(),
+            usageStats: {
+              asked: 1,
+              correct: isCorrect ? 1 : 0,
+              wrongCounts
+            }
+          });
+          transaction.set(ref, newDoc);
+          return;
+        }
+        transaction.update(ref, updateFields);
       });
     };
 
+    // 오프라인/일시적 네트워크 오류로 대기열에 쌓인 통계를 서버에 일괄 반영합니다.
+    window.flushPendingUsageQueue = async () => {
+      const queue = loadPendingUsageQueue();
+      const entries = Object.entries(queue);
+      if (!entries.length) return;
+      for (const [quizId, item] of entries) {
+        if (!item || !item.asked) {
+          delete queue[quizId];
+          savePendingUsageQueue(queue);
+          continue;
+        }
+        try {
+          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'quizzes', String(quizId));
+          await runTransaction(db, async (transaction) => {
+            const snapshot = await transaction.get(ref);
+            if (!snapshot.exists()) {
+              const baseQuiz = quizBank.find(q => String(q.id) === String(quizId)) || DEFAULT_QUIZZES.find(q => String(q.id) === String(quizId));
+              if (!baseQuiz) return;
+              transaction.set(ref, sanitizeForFirestore({
+                ...baseQuiz,
+                timestamp: Date.now(),
+                usageStats: {
+                  asked: Number(item.asked || 0),
+                  correct: Number(item.correct || 0),
+                  wrongCounts: { ...(item.wrongCounts || {}) }
+                }
+              }));
+              return;
+            }
+            const patch = {
+              'usageStats.asked': increment(Number(item.asked || 0)),
+              'usageStats.correct': increment(Number(item.correct || 0))
+            };
+            Object.entries(item.wrongCounts || {}).forEach(([k, v]) => {
+              if (Number(v) > 0) patch[`usageStats.wrongCounts.${k}`] = increment(Number(v));
+            });
+            transaction.update(ref, patch);
+          });
+          delete queue[quizId];
+          savePendingUsageQueue(queue);
+        } catch (err) {
+          console.warn('대기 중인 통계 동기화 보류:', quizId, err);
+        }
+      }
+    };
+
+    window.fetchQuizzesFromCloudNow = async () => {
+      await window.flushPendingUsageQueue();
+      const snapshot = await getDocs(quizCollection);
+      const cloudQuizzes = [];
+      snapshot.forEach(item => {
+        const data = item.data();
+        cloudQuizzes.push({
+          ...data,
+          id: data.id !== undefined ? data.id : item.id,
+          usageStats: compactWrongStats(data.usageStats || {}, data.options)
+        });
+      });
+      if (cloudQuizzes.length) {
+        cloudQuizzes.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        quizBank = cloudQuizzes;
+        mergePendingUsageIntoLocalBank();
+        saveQuizzesToStorage();
+        renderQuizList();
+      }
+    };
+
     window.resetAllQuizUsageStats = async () => {
+      savePendingUsageQueue({});
       const snapshots = await getDocs(quizCollection);
-      const batch = writeBatch(db);
-      snapshots.forEach(snapshot => batch.update(snapshot.ref, { usageStats: { asked: 0, correct: 0, wrongCounts: {} } }));
-      await batch.commit();
+      const docs = snapshots.docs;
+      for (let i = 0; i < docs.length; i += 450) {
+        const batch = writeBatch(db);
+        docs.slice(i, i + 450).forEach(snapshot => batch.update(snapshot.ref, { usageStats: { asked: 0, correct: 0, wrongCounts: {} } }));
+        await batch.commit();
+      }
     };
 
     window.uploadLocalQuizzesToCloud = async (items) => {
@@ -544,19 +703,21 @@ window.quizIdentityReady = (async function initFirebaseSync() {
     };
 
     window.resetQuizCloud = async (items) => {
+      savePendingUsageQueue({});
       const oldDocs = await getDocs(quizCollection);
       const batch = writeBatch(db);
       oldDocs.forEach(snapshot => batch.delete(snapshot.ref));
       items.forEach(quiz => {
         const ref = doc(db, 'artifacts', appId, 'public', 'data', 'quizzes', String(quiz.id));
-        batch.set(ref, { ...quiz, timestamp: Date.now() });
+        batch.set(ref, sanitizeForFirestore({ ...quiz, timestamp: Date.now() }));
       });
       await batch.commit();
     };
 
+    await window.flushPendingUsageQueue();
+
     onSnapshot(quizCollection, async (snapshot) => {
       if (snapshot.empty) {
-        // 서버가 처음 만들어진 경우 이 기기에 남아 있는 문제를 최초 1회 서버로 옮깁니다.
         if (!initialMigrationStarted) {
           initialMigrationStarted = true;
           try {
@@ -574,20 +735,30 @@ window.quizIdentityReady = (async function initFirebaseSync() {
       }
 
       const cloudQuizzes = [];
-      snapshot.forEach(item => cloudQuizzes.push({ id: item.id, ...item.data() }));
-      // 서버에 남아 있는 구형 상세 오답 기록도 선택지별 누적 횟수로 압축해 저장합니다.
+      snapshot.forEach(item => {
+        const data = item.data();
+        cloudQuizzes.push({
+          ...data,
+          id: data.id !== undefined ? data.id : item.id
+        });
+      });
+
       for (const quiz of cloudQuizzes) {
         if (Array.isArray(quiz.usageStats?.wrongAnswers)) {
           quiz.usageStats = compactWrongStats(quiz.usageStats, quiz.options);
-          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'quizzes', String(quiz.id)), quiz);
-        } else if (quiz.usageStats) {
-          quiz.usageStats = compactWrongStats(quiz.usageStats, quiz.options);
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'quizzes', String(quiz.id)), sanitizeForFirestore(quiz));
+        } else {
+          quiz.usageStats = compactWrongStats(quiz.usageStats || {}, quiz.options);
         }
       }
       cloudQuizzes.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
       quizBank = cloudQuizzes;
+      mergePendingUsageIntoLocalBank();
       saveQuizzesToStorage();
       renderQuizList();
+      if (!$('quiz-usage-stats-modal')?.classList.contains('hidden')) {
+        renderQuizUsageStats();
+      }
       setCloudStatus('☁️ 실시간 공유 중', 'bg-emerald-100 text-emerald-900 border-emerald-300');
     }, (error) => {
       console.error('Firestore 실시간 수신 오류:', error);
@@ -749,6 +920,7 @@ function loadQuizzesFromStorage(){
   quizStorageAvailable=false;
  }
  quizBank=quizBank.map(q=>({...q,usageStats:compactWrongStats(q.usageStats||{asked:0,correct:0},q.options)}));
+ mergePendingUsageIntoLocalBank();
  saveQuizzesToStorage();
 }
 function saveQuizzesToStorage(){
@@ -782,7 +954,6 @@ function openQuizDetail(id){
  const q=quizBank.find(item=>String(item.id)===String(id));if(!q)return;
  const ownerUid=String(q.ownerUid||'');
  const currentUid=getCurrentAnonymousUserId();
- // ownerUid가 없는 구형 문제는 소유자를 확인할 수 없으므로 타인 문제와 동일하게 인증합니다.
  if(!ownerUid || ownerUid!==currentUid){
   openQuizAccessPasswordModal(q.id);
   return;
@@ -853,7 +1024,7 @@ async function saveQuizEdit(){
  const question=$('edit-quiz-question').value.trim(),count=Number($('edit-quiz-option-count').value),options=Array.from({length:count},(_,i)=>$('edit-opt-'+i).value.trim()),explanation=$('edit-quiz-explanation').value.trim();
  if(!question||options.some(v=>!v)||!explanation){alert('문제, 선택지, 해설을 모두 입력해 주세요.');return}
  const updated={...old,ownerUid:old.ownerUid||getCurrentAnonymousUserId(),category:$('edit-quiz-category').value,difficulty:isDefaultQuizItem(old)?undefined:$('edit-quiz-difficulty').value,question,options,answer:Number($('edit-quiz-answer').value),explanation};
-  if(isDefaultQuizItem(old))delete updated.difficulty;
+ if(isDefaultQuizItem(old))delete updated.difficulty;
  quizBank=quizBank.map(q=>String(q.id)===String(editingQuizId)?updated:q);saveQuizzesToStorage();renderQuizList();closeQuizEdit();closeQuizDetail();
  try{if(window.updateQuizInCloud)await window.updateQuizInCloud(updated);alert('퀴즈를 수정했습니다. 공용 서버에도 반영했습니다.')}catch(e){console.error('퀴즈 수정 서버 반영 실패:',e);alert('이 기기에는 수정 내용을 저장했지만 공용 서버 반영에 실패했습니다. Firebase 연결을 확인해 주세요.')}
 }
@@ -861,11 +1032,9 @@ function deleteQuizFromDetail(){if(detailQuizId===null)return;const id=detailQui
 async function deleteQuiz(id,confirmed=false){if(!confirmed&&!confirm('이 퀴즈를 삭제할까요?'))return;quizBank=quizBank.filter(q=>String(q.id)!==String(id));saveQuizzesToStorage();renderQuizList();try{if(window.deleteQuizFromCloud)await window.deleteQuizFromCloud(id)}catch(e){console.error('퀴즈 서버 삭제 실패:',e);alert('이 컴퓨터에서는 삭제했지만 공용 서버 삭제에는 실패했습니다. 서버 연결을 확인해 주세요.')}}
 async function resetQuizzesToDefault(){if(!confirm('기본 문법 퀴즈 18개로 초기화할까요? 서버에 있는 학급 공용 문제도 모두 기본 문제로 바뀝니다.'))return;quizBank=[...DEFAULT_QUIZZES];saveQuizzesToStorage();renderQuizList();try{if(window.resetQuizCloud)await window.resetQuizCloud(quizBank);else if(window.uploadLocalQuizzesToCloud)await window.uploadLocalQuizzesToCloud(quizBank);alert('기본 문제로 초기화했습니다.')}catch(e){console.error(e);alert('서버 초기화에 실패했습니다. 인터넷 연결과 Firebase 보안 규칙을 확인해 주세요.')}}
 function isDefaultQuizItem(quiz){
- // 기본 문제는 내용이 수정되었더라도 고유 ID(1~18)를 기준으로 제외합니다.
  return DEFAULT_QUIZZES.some(base=>String(base.id)===String(quiz.id));
 }
 function getQuizTimeLimit(quiz){
- // 기본 문제와 난이도 정보가 없는 기존 퀴즈는 기존과 같이 20초를 유지합니다.
  if(!quiz || isDefaultQuizItem(quiz))return 20;
  return ({'상':40,'중':30,'하':20})[quiz.difficulty]||20;
 }
@@ -879,7 +1048,6 @@ function exportQuizzes(excludeDefaults=false){
 }
 function compactWrongStats(raw={},options=[]){
  const wrongCounts={...(raw.wrongCounts||{})};
- // 이전 버전의 상세 오답 기록은 선택지 번호별 횟수로 한 번 변환합니다.
  if(Array.isArray(raw.wrongAnswers)){
   raw.wrongAnswers.forEach(w=>{
    let key='시간 초과';
@@ -891,7 +1059,17 @@ function compactWrongStats(raw={},options=[]){
    wrongCounts[key]=Number(wrongCounts[key]||0)+1;
   });
  }
- return {asked:Number(raw.asked||0),correct:Number(raw.correct||0),wrongCounts,wrong:Math.max(0,Number(raw.asked||0)-Number(raw.correct||0)),accuracy:raw.asked?Math.round(Number(raw.correct||0)/Number(raw.asked)*100):0};
+ const asked=Number(raw.asked||0);
+ const correct=Number(raw.correct||0);
+ const wrong=Math.max(0,asked-correct);
+ return {
+  asked,
+  correct,
+  wrongCounts,
+  wrong,
+  accuracy:asked?Math.round(correct/asked*100):0,
+  wrongRate:asked?Math.round(wrong/asked*100):0
+ };
 }
 function getQuizUsageStats(quiz){return compactWrongStats(quiz.usageStats||{},quiz.options)}
 function formatStorageBytes(bytes){
@@ -1012,11 +1190,11 @@ function openQuizUsageStats(){
  showModal('stats-password-modal');
  if(input)setTimeout(()=>input.focus(),0);
 }
-function verifyStatsPassword(){
+async function verifyStatsPassword(){
  const input=$('stats-password-input');
  const error=$('stats-password-error');
  if(!input)return;
- if(input.value==='#1004'){
+ if(input.value==='1004#'){
   hideModal('stats-password-modal');
   input.value='';
   if(error)error.classList.add('hidden');
@@ -1024,10 +1202,28 @@ function verifyStatsPassword(){
   $('quiz-stats-sort').value='accuracy';
   renderQuizUsageStats();
   showModal('quiz-usage-stats-modal');
+  if(typeof window.fetchQuizzesFromCloudNow==='function'){
+   window.fetchQuizzesFromCloudNow().then(()=>renderQuizUsageStats()).catch(e=>console.warn('서버 통계 최신화 실패:',e));
+  }
  }else{
   if(error)error.classList.remove('hidden');
   input.focus();
   input.select();
+ }
+}
+async function refreshQuizUsageStatsFromServer(){
+ if(typeof window.fetchQuizzesFromCloudNow==='function'){
+  try{
+   await window.fetchQuizzesFromCloudNow();
+   renderQuizUsageStats();
+   alert('모든 기기의 최신 누적 통계를 서버에서 불러왔습니다.');
+  }catch(e){
+   console.error('서버 통계 새로고침 실패:',e);
+   alert('서버에서 통계를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
+  }
+ }else{
+  renderQuizUsageStats();
+  alert('현재 로컬 저장 모드입니다.');
  }
 }
 function closeQuizUsageStats(){hideModal('quiz-usage-stats-modal')}
@@ -1035,10 +1231,10 @@ function renderQuizUsageStats(){
  const search=($('quiz-stats-search')?.value||'').trim().toLowerCase();
  const sort=$('quiz-stats-sort')?.value||'asked';
  let rows=quizBank.map(q=>({quiz:q,stats:getQuizUsageStats(q)})).filter(x=>!search||[x.quiz.question,x.quiz.author,x.quiz.category].some(v=>String(v||'').toLowerCase().includes(search)));
- rows.sort((a,b)=>sort==='accuracy'?((a.stats.asked?0:1)-(b.stats.asked?0:1)||a.stats.accuracy-b.stats.accuracy||b.stats.asked-a.stats.asked):sort==='wrong'?(b.stats.wrong-a.stats.wrong):sort==='wrongChoice'?(Math.max(0,...Object.values(b.stats.wrongCounts).map(Number))-Math.max(0,...Object.values(a.stats.wrongCounts).map(Number))):b.stats.asked-a.stats.asked);
- const asked=rows.reduce((n,x)=>n+x.stats.asked,0),correct=rows.reduce((n,x)=>n+x.stats.correct,0),wrong=rows.reduce((n,x)=>n+x.stats.wrong,0),accuracy=asked?Math.round(correct/asked*100):0;
+ rows.sort((a,b)=>sort==='accuracy'?((a.stats.asked?0:1)-(b.stats.asked?0:1)||b.stats.wrongRate-a.stats.wrongRate||b.stats.wrong-a.stats.wrong||b.stats.asked-a.stats.asked):sort==='wrong'?(b.stats.wrong-a.stats.wrong||b.stats.wrongRate-a.stats.wrongRate):sort==='wrongChoice'?(Math.max(0,...Object.values(b.stats.wrongCounts).map(Number))-Math.max(0,...Object.values(a.stats.wrongCounts).map(Number))):b.stats.asked-a.stats.asked);
+ const asked=rows.reduce((n,x)=>n+x.stats.asked,0),correct=rows.reduce((n,x)=>n+x.stats.correct,0),wrong=rows.reduce((n,x)=>n+x.stats.wrong,0),wrongRate=asked?Math.round(wrong/asked*100):0;
  $('quiz-usage-stats-summary').innerHTML='';
- [['등록 문항',quizBank.length+'개'],['누적 출제',asked+'회'],['정답',correct+'회'],['전체 정답률',accuracy+'%']].forEach(([label,value])=>{const el=document.createElement('div');el.className='bg-violet-50 border border-violet-200 rounded-lg p-3 text-center';el.innerHTML=`<b class="block text-xl text-violet-900">${escapeHtml(value)}</b><span class="text-xs text-slate-600">${escapeHtml(label)}</span>`;$('quiz-usage-stats-summary').appendChild(el)});
+ [['등록 문항',quizBank.length+'개'],['누적 출제',asked+'회'],['누적 오답',wrong+'회'],['전체 오답률',wrongRate+'%']].forEach(([label,value])=>{const el=document.createElement('div');el.className='bg-violet-50 border border-violet-200 rounded-lg p-3 text-center';el.innerHTML=`<b class="block text-xl text-violet-900">${escapeHtml(value)}</b><span class="text-xs text-slate-600">${escapeHtml(label)}</span>`;$('quiz-usage-stats-summary').appendChild(el)});
  const box=$('quiz-usage-stats-list');box.innerHTML='';
  if(!rows.length){box.innerHTML='<p class="text-center text-slate-400 py-8">검색 결과가 없습니다.</p>';return}
  rows.forEach(({quiz,stats},index)=>{
@@ -1048,7 +1244,7 @@ function renderQuizUsageStats(){
   const title=document.createElement('p');title.className='font-bold text-sm text-slate-800';title.textContent=`${index+1}. ${quiz.question}`;
   const meta=document.createElement('p');meta.className='text-xs text-slate-500 mt-1';meta.textContent=`${quiz.category||'분야 미지정'} · 난이도: ${isDefaultQuizItem(quiz)?'기본(20초)':`${quiz.difficulty||'하'}(${getQuizTimeLimit(quiz)}초)`} · 출제자: ${quiz.author||'익명'}`;left.append(title,meta);
   const metrics=document.createElement('div');metrics.className='grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs shrink-0';
-  [['출제',stats.asked+'회'],['정답',stats.correct+'회'],['정답률',stats.accuracy+'%'],['오답',stats.wrong+'회']].forEach(([k,v])=>{const m=document.createElement('div');m.className='bg-slate-50 rounded p-2';m.innerHTML=`<b class="block text-sm">${escapeHtml(v)}</b><span class="text-slate-500">${escapeHtml(k)}</span>`;metrics.appendChild(m)});
+  [['출제',stats.asked+'회'],['정답',stats.correct+'회'],['오답',stats.wrong+'회'],['오답률',stats.wrongRate+'%']].forEach(([k,v])=>{const m=document.createElement('div');m.className='bg-slate-50 rounded p-2';m.innerHTML=`<b class="block text-sm ${k==='오답률'&&stats.wrongRate>=50?'text-rose-600':''}">${escapeHtml(v)}</b><span class="text-slate-500">${escapeHtml(k)}</span>`;metrics.appendChild(m)});
   head.append(left,metrics);card.appendChild(head);
   const optionsPanel=document.createElement('div');optionsPanel.className='mt-2 border-t border-violet-100 pt-2 space-y-1';
   const optionsTitle=document.createElement('p');optionsTitle.className='text-xs font-bold text-violet-800';optionsTitle.textContent='📝 선지별 누적 오답 횟수';optionsPanel.appendChild(optionsTitle);
@@ -1067,16 +1263,35 @@ function renderQuizUsageStats(){
   card.appendChild(optionsPanel);box.appendChild(card);
  });
 }
-function recordQuizUsage(quiz,isCorrect,chosenIndex,player){
+async function recordQuizUsage(quiz,isCorrect,chosenIndex,player){
  if(!quiz)return;
- const target=quizBank.find(q=>String(q.id)===String(quiz.id));if(!target)return;
- target.usageStats=compactWrongStats(target.usageStats||{},target.options);
- target.usageStats.asked=Number(target.usageStats.asked||0)+1;
- target.usageStats.correct=Number(target.usageStats.correct||0)+(isCorrect?1:0);
- let wrongChoiceKey=null;
- if(!isCorrect){wrongChoiceKey=chosenIndex===-1?'시간 초과':String(chosenIndex+1);target.usageStats.wrongCounts[wrongChoiceKey]=Number(target.usageStats.wrongCounts[wrongChoiceKey]||0)+1}
- saveQuizzesToStorage();
- if(window.recordQuizUsageInCloud){window.recordQuizUsageInCloud(quiz.id,isCorrect,wrongChoiceKey).catch(error=>{console.error('문항별 통계 서버 저장 실패:',error);setCloudStatus('⚠️ 통계 서버 저장 실패','bg-rose-100 text-rose-900 border-rose-300')})}
+ const target=quizBank.find(q=>String(q.id)===String(quiz.id));
+ const wrongChoiceKey=!isCorrect?(chosenIndex===-1?'시간 초과':String(Number(chosenIndex)+1)):null;
+ if(target){
+  target.usageStats=compactWrongStats(target.usageStats||{},target.options);
+  target.usageStats.asked=Number(target.usageStats.asked||0)+1;
+  target.usageStats.correct=Number(target.usageStats.correct||0)+(isCorrect?1:0);
+  if(!isCorrect && wrongChoiceKey){
+   target.usageStats.wrongCounts[wrongChoiceKey]=Number(target.usageStats.wrongCounts[wrongChoiceKey]||0)+1;
+  }
+  target.usageStats=compactWrongStats(target.usageStats,target.options);
+  saveQuizzesToStorage();
+ }
+ // Firebase 인증이 아직 준비 중이면 완료될 때까지 기다린 후 서버에 기록합니다.
+ if(window.quizIdentityReady){
+  try{await window.quizIdentityReady}catch(_){}
+ }
+ if(typeof window.recordQuizUsageInCloud==='function'){
+  try{
+   await window.recordQuizUsageInCloud(quiz.id,isCorrect,wrongChoiceKey,target||quiz);
+  }catch(error){
+   console.error('문항별 통계 서버 저장 실패(재전송 대기열에 보관):',error);
+   enqueuePendingUsage(quiz.id,isCorrect,wrongChoiceKey);
+   setCloudStatus('⚠️ 통계 동기화 대기 중 · 재연결 시 자동 반영','bg-amber-100 text-amber-900 border-amber-300');
+  }
+ }else{
+  enqueuePendingUsage(quiz.id,isCorrect,wrongChoiceKey);
+ }
 }
 function resumeQuizTimerAfterErrorReport(){
  if(!errorReportTimerPaused)return;errorReportTimerPaused=false;
@@ -1131,7 +1346,7 @@ function downloadWrongRateReport(){
 }
 async function resetAllWrongRates(){
  if(!confirm('모든 퀴즈의 누적 출제·정답·오답 기록을 0으로 초기화할까요? 이 작업은 되돌릴 수 없습니다.'))return;
- quizBank=quizBank.map(q=>({...q,usageStats:{asked:0,correct:0,wrongCounts:{}}}));saveQuizzesToStorage();renderQuizUsageStats();
+ quizBank=quizBank.map(q=>({...q,usageStats:{asked:0,correct:0,wrongCounts:{},wrong:0,accuracy:0,wrongRate:0}}));saveQuizzesToStorage();renderQuizUsageStats();
  try{if(window.resetAllQuizUsageStats)await window.resetAllQuizUsageStats();alert('이 기기의 오답률 기록을 초기화했습니다.'+(window.resetAllQuizUsageStats?' 공용 서버에도 초기화를 요청했습니다.':' 서버 연결 전이므로 이 기기에만 적용되었습니다.'))}catch(e){console.error(e);alert('이 기기 기록은 초기화했지만 서버 반영에 실패했습니다. 다른 기기에는 이전 통계가 남아 있을 수 있습니다.')}
 }
 function openImportModal(){$('import-json-text').value='';showModal('import-modal')}
@@ -1152,7 +1367,6 @@ function getGameQuizzes(){
 function chooseNextGameQuiz(){
  const pool=getGameQuizzes();if(!pool.length)return null;
  let candidates=pool.filter(q=>!usedQuizIdsThisGame.includes(String(q.id)));
- // 모든 문제를 한 차례씩 사용한 뒤에만 새 출제 주기를 시작합니다.
  if(!candidates.length){usedQuizIdsThisGame=[];candidates=pool.slice()}
  if(candidates.length>1&&lastSelectedQuizId!==null){const withoutLast=candidates.filter(q=>String(q.id)!==String(lastSelectedQuizId));if(withoutLast.length)candidates=withoutLast}
  const pendingIds=new Set(pendingWrongReviews.map(r=>String(r.quiz?.id??r.quizId??'')));
@@ -1196,12 +1410,10 @@ function startBoardGame(){
  currentTurnIndex=0;isDiceRolling=false;selectedOptionIndex=null;currentEventType='normal';goblinTournament=null;$('dice-visual').textContent='🎲';$('roll-btn').disabled=false;initBoardMap();$('game-setup-panel').classList.add('hidden');$('game-setup-panel').style.display='none';$('game-play-panel').classList.remove('hidden');$('game-play-panel').style.display='grid';renderBoard();updateTurnUI();updateScoreboard();saveGameProgress('turn')
 }
 function confirmRestartGame(){
- // 확인창에 의존하지 않고 버튼 클릭 즉시 초기화합니다.
  resetGameToSetup();
 }
 function resetGameToSetup(){
  finalMissionState=null;finalMissionSelectedIndex=null;hideModal('final-mission-modal');
- // 진행 중인 모든 비동기 동작을 먼저 중단합니다.
  if(diceInterval!==null){window.clearInterval(diceInterval);diceInterval=null;}
  if(actionTimeout!==null){window.clearTimeout(actionTimeout);actionTimeout=null;}
  if(timerInterval!==null){window.clearInterval(timerInterval);timerInterval=null;}
@@ -1215,7 +1427,6 @@ function resetGameToSetup(){
  goblinOpponentIndex=null;
  goblinQuiz=null;
  timerLeft=20;
- // 열려 있는 게임 모달과 타이머를 닫습니다.
  ['quiz-modal','result-modal','goblin-modal','victory-modal','stats-modal','wrong-review-modal','quiz-edit-modal','quiz-error-reports-modal'].forEach(hideModal);
  editingQuizId=null;
  const timer=$('trap-timer');
@@ -1226,10 +1437,8 @@ function resetGameToSetup(){
  const score=$('scoreboard');if(score)score.innerHTML='';
  const setup=$('game-setup-panel');
  const play=$('game-play-panel');
- // Tailwind의 hidden/grid 클래스 우선순위에 영향받지 않도록 display도 명시합니다.
  if(play){play.classList.add('hidden');play.style.display='none';}
  if(setup){setup.classList.remove('hidden');setup.style.display='block';}
- // 다음 게임을 위해 팀 선택 및 이름 입력 UI를 초기 상태로 갱신합니다.
  setupPlayerSetupInputs();
  updatePlayerPawnsOnBoard();
 }
@@ -1241,15 +1450,11 @@ function getDiceEmoji(v){return ['1️⃣','2️⃣','3️⃣','4️⃣','5️�
 function playSound(type){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const c=new C(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);const now=c.currentTime;o.type=type==='wrong'?'sawtooth':'square';const seq=type==='correct'?[523,659,784]:type==='win'?[440,554,659,880]:type==='wrong'?[200,140]:[300,180];seq.forEach((f,i)=>o.frequency.setValueAtTime(f,now+i*.09));g.gain.setValueAtTime(.08,now);g.gain.exponentialRampToValueAtTime(.001,now+seq.length*.1);o.start(now);o.stop(now+seq.length*.1);setTimeout(()=>c.close(),800)}catch(e){}}
 function rollDice(){
  if(isDiceRolling||!players.length)return;
- // 주사위를 굴리기 시작한 플레이어를 고정해 비동기 처리 중 차례가 바뀌어도
- // 다른 플레이어의 상태를 잘못 처리하지 않도록 합니다.
  const rollingPlayerIndex=currentTurnIndex;
  const rollingPlayer=players[rollingPlayerIndex];
  if(!rollingPlayer)return;
  isDiceRolling=true;$('roll-btn').disabled=true;
  const dice=$('dice-visual');dice.classList.add('animate-dice');playSound('dice');
- // 주사위 값은 굴리기 시작할 때 한 번만 결정합니다. 애니메이션의 마지막 표시와
- // 슬라임 탈출 판정 및 이동 판정이 서로 다른 값이 되는 문제를 방지합니다.
  const rollValue=1+Math.floor(Math.random()*6);
  let n=0;
  diceInterval=setInterval(()=>{
@@ -1262,7 +1467,6 @@ function rollDice(){
     if(!players.includes(rollingPlayer))return;
     preRollPosition=rollingPlayer.pos;
     if(rollingPlayer.slimeTrapped){
-     // 슬라임은 4, 5, 6만 탈출 가능. 1, 2, 3은 반드시 실패 처리합니다.
      if(rollValue===4||rollValue===5||rollValue===6){
       rollingPlayer.slimeTrapped=false;pendingMoveSteps=rollValue;currentGamePhase='slime-escape';updateTurnUI();updateScoreboard();saveGameProgress('slime-escape');
       showGameNotice('🟢 슬라임 탈출 성공!',`주사위 ${rollValue}가 나왔습니다. ${rollValue}칸 이동합니다.`,{icon:'🟢',primaryLabel:'이동하기',onPrimary:()=>movePlayer(rollingPlayerIndex,rollValue)});
@@ -1284,7 +1488,6 @@ function movePlayer(index,steps){
  isDiceRolling=false;
  if(p.pos===GOAL_POSITION){beginFinalMission(p);return}
  currentGamePhase='arrival';updatePlayerPawnsOnBoard();updateTurnUI();updateScoreboard();saveGameProgress('arrival');
- // 도착 칸 이벤트가 실행되기 전 새로고침해도 같은 이벤트를 이어서 처리합니다.
  if(actionTimeout!==null)clearTimeout(actionTimeout);
  actionTimeout=window.setTimeout(()=>{actionTimeout=null;if(players.includes(p))handleTileEvent(p)},450);
 }
@@ -1306,11 +1509,9 @@ function triggerTrapEvent(p,tile){
  if(tile.kind==='thief'){currentEventType='thief';thiefQuizPassed=false;openQuizModal();return}
  if(tile.kind==='portal'){
   const from=p.pos;
-  // 포털 칸(#27)으로 다시 이동해 무한 반복되는 상황을 막고, 다른 칸으로 보냅니다.
   const destinations=Array.from({length:GOAL_POSITION-1},(_,i)=>i+1).filter(pos=>pos!==from&&pos!==27);
   const dest=destinations[Math.floor(Math.random()*destinations.length)];
   p.pos=dest;
-  // 목적지 퀴즈를 일부러 틀리거나 시간 초과해도 포털 이동 자체는 취소되지 않도록 기준 위치를 갱신합니다.
   preRollPosition=dest;portalArrivalCheckpoint=true;currentGamePhase='portal-arrival';updateAfterMove(p);saveGameProgress('portal-arrival');
   if(dest===GOAL_POSITION){portalArrivalCheckpoint=false;beginFinalMission(p);return}
   showGameNotice('🌀 차원 포털!',`${from}번 칸에서 ${dest}번 칸으로 이동했습니다. 이동한 칸의 효과도 이어서 적용됩니다.`,{icon:'🌀',primaryLabel:'도착 칸 확인',onPrimary:()=>handleTileEvent(p)});
@@ -1330,7 +1531,6 @@ function openQuizModal(resume=false){
  if(resume&&selectedOptionIndex!==null&&selectedOptionIndex>=0&&selectedOptionIndex<(currentActiveQuiz.options||[]).length)selectQuizOption(selectedOptionIndex);
  $('trap-timer').classList.add('hidden');clearInterval(timerInterval);
  showModal('quiz-modal');
- console.log('[게임] 퀴즈 모달 열림:',currentActiveQuiz.question);
  $('trap-timer').textContent='⏱️ '+timerLeft+'초';$('trap-timer').classList.remove('hidden');$('trap-timer').classList.add('timer-pulse');clearInterval(timerInterval);timerInterval=setInterval(()=>{timerLeft--;$('trap-timer').textContent='⏱️ '+timerLeft+'초';saveGameProgress('quiz');if(timerLeft<=0){clearInterval(timerInterval);$('trap-timer').textContent='⏰ 시간 초과!';submitQuizAnswer(true)}},1000);saveGameProgress('quiz');
 }
 function selectQuizOption(i){selectedOptionIndex=i;document.querySelectorAll('.quiz-option').forEach((b,j)=>{b.classList.toggle('bg-purple-200',i===j);b.classList.toggle('border-purple-500',i===j)});$('submit-quiz-btn').disabled=false;$('submit-quiz-btn').className='w-full pixel-btn bg-emerald-300 py-3 font-bold rounded-xl';saveGameProgress('quiz')}
@@ -1430,9 +1630,6 @@ function openGoblinDuel(){const p=players[currentTurnIndex];startGoblinTournamen
 function finishGoblinDuel(){ }
 function cancelGoblinDuel(){goblinTournament=null;hideModal('goblin-modal');nextTurn()}
 function nextTurn(){
- // 차례가 넘어갈 때 주사위 진행 상태를 반드시 해제합니다.
- // 특히 슬라임 탈출 실패(1~3) 경로에서는 movePlayer()를 거치지 않으므로
- // isDiceRolling이 true로 남아 다음 팀의 주사위 버튼이 잠기는 문제가 있었습니다.
  if(goblinTournament){isDiceRolling=false;advanceGoblinTurn();return}
  isDiceRolling=false;
  if(!players.length)return;
