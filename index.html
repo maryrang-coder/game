@@ -638,7 +638,7 @@ body.mode-game main{padding-top:8px!important}
   <div id="rank-board" class="rank-board"></div>
   <p id="rank-source" class="text-xs text-slate-500 mt-3"></p>
  </div>
- <div class="pixel-box p-4 rank-admin"><span class="font-bold text-sm">기록 초기화<span class="teacher-tag">교사용</span></span><div id="rank-admin-locked"><button type="button" class="pixel-btn bg-amber-200 px-4 py-2 rounded-lg text-sm font-bold" onclick="openRankReset('unlock')">🔒 비밀번호 입력</button></div><div id="rank-admin-buttons" class="hidden flex flex-wrap items-center gap-2"><button type="button" class="pixel-btn bg-rose-200 px-4 py-2 rounded-lg text-sm font-bold" onclick="runRankReset('top3')">많이 틀린 문제 TOP 3 초기화</button><button type="button" class="pixel-btn bg-rose-200 px-4 py-2 rounded-lg text-sm font-bold" onclick="runRankReset('ranking')">랭킹 초기화</button><button type="button" class="text-xs underline text-slate-600" onclick="setRankAdminOpen(false)">잠그기</button></div></div>
+ <div class="pixel-box p-4 rank-admin"><span class="font-bold text-sm">관리 메뉴<span class="teacher-tag">교사용</span></span><div id="rank-admin-locked"><button type="button" class="pixel-btn bg-amber-200 px-4 py-2 rounded-lg text-sm font-bold" onclick="openRankReset('unlock')">🔒 비밀번호 입력</button></div><div id="rank-admin-buttons" class="hidden flex flex-wrap items-center gap-2"><button type="button" id="rank-reveal-btn" class="pixel-btn bg-slate-200 px-4 py-2 rounded-lg text-sm font-bold" onclick="toggleWrongAnalysisReveal()" disabled>확인 중…</button><button type="button" class="pixel-btn bg-rose-200 px-4 py-2 rounded-lg text-sm font-bold" onclick="runRankReset('top3')">많이 틀린 문제 TOP 3 초기화</button><button type="button" class="pixel-btn bg-rose-200 px-4 py-2 rounded-lg text-sm font-bold" onclick="runRankReset('ranking')">랭킹 초기화</button><button type="button" class="text-xs underline text-slate-600" onclick="setRankAdminOpen(false)">잠그기</button></div></div>
 </section>
 <section id="game-tab" class="space-y-6">
  <div id="game-setup-panel" class="pixel-box bg-white border-pink-300 p-6 rounded-2xl text-center max-w-xl mx-auto space-y-6 my-8">
@@ -1474,8 +1474,15 @@ function applyWrongAnalysisReveal(open,connected){
  wrongAnalysisOpen=!!open;wrongAnalysisCloudReady=!!connected;wrongAnalysisReadFailed=!connected;renderRevealToggle();
  if(currentTab==='rank')renderTop3();
 }
+// ④ 랭킹 탭 관리 메뉴의 '많이 틀린 문제 공개' 버튼 (①의 설정 스위치와 같은 공용 서버 값)
+function renderRankRevealBtn(){
+ const b=$('rank-reveal-btn');if(!b)return;
+ if(!wrongAnalysisCloudReady){b.disabled=true;b.textContent='📊 공개 설정 (서버 연결 필요)';b.className='pixel-btn bg-slate-200 px-4 py-2 rounded-lg text-sm font-bold';return}
+ b.disabled=false;b.textContent=wrongAnalysisOpen?'🔒 많이 틀린 문제 다시 숨기기':'🔓 많이 틀린 문제 공개하기';
+ b.className='pixel-btn '+(wrongAnalysisOpen?'bg-slate-200':'bg-emerald-300')+' px-4 py-2 rounded-lg text-sm font-bold';
+}
 function renderRevealToggle(){
- const st=$('reveal-status'),btn=$('reveal-toggle-btn');if(!st||!btn)return;
+ renderRankRevealBtn();const st=$('reveal-status'),btn=$('reveal-toggle-btn');if(!st||!btn)return;
  if(!wrongAnalysisCloudReady){st.textContent=wrongAnalysisReadFailed?'⚠️ 공용 서버에서 설정을 읽지 못했어요. 이 기기는 잠김 상태예요.':window.setWrongAnalysisOpenInCloud?'☁️ 공용 서버에서 설정을 확인하는 중이에요…':'💾 공용 서버에 연결되지 않아 바꿀 수 없어요. 이 기기는 잠김 상태예요.';btn.disabled=true;btn.textContent='사용 불가';btn.className='pixel-btn bg-slate-200 px-4 py-2 rounded-lg text-sm font-bold';return}
  st.innerHTML=wrongAnalysisOpen?'<b class="text-emerald-700">● 지금 모든 기기에 공개 중</b>':'<b class="text-rose-700">● 지금 모든 기기에서 잠김</b>';
  btn.disabled=false;btn.textContent=wrongAnalysisOpen?'🔒 다시 잠그기':'🔓 모두에게 공개하기';
@@ -1555,7 +1562,7 @@ var pendingRankReset=null;
 function openRankReset(kind){
  pendingRankReset=kind;
  $('rank-reset-title').textContent='🔒 교사용 메뉴 열기';
- $('rank-reset-desc').textContent='비밀번호를 입력하면 랭킹 초기화와 TOP 3 초기화 버튼이 나타나요.';
+ $('rank-reset-desc').textContent='비밀번호를 입력하면 많이 틀린 문제 공개, TOP 3 초기화, 랭킹 초기화 버튼이 나타나요.';
  $('rank-reset-input').value='';$('rank-reset-error').classList.add('hidden');showModal('rank-reset-modal');setTimeout(()=>$('rank-reset-input').focus(),50);
 }
 async function confirmRankReset(){
@@ -1564,7 +1571,7 @@ async function confirmRankReset(){
  pendingRankReset=null;input.value='';hideModal('rank-reset-modal');setRankAdminOpen(true);
 }
 var rankAdminOpen=false;
-function setRankAdminOpen(open){rankAdminOpen=!!open;const l=$('rank-admin-locked'),b=$('rank-admin-buttons');if(l)l.classList.toggle('hidden',rankAdminOpen);if(b)b.classList.toggle('hidden',!rankAdminOpen)}
+function setRankAdminOpen(open){rankAdminOpen=!!open;const l=$('rank-admin-locked'),b=$('rank-admin-buttons');if(l)l.classList.toggle('hidden',rankAdminOpen);if(b)b.classList.toggle('hidden',!rankAdminOpen);renderRankRevealBtn()}
 // 비밀번호로 교사용 메뉴를 연 뒤에만 초기화할 수 있습니다.
 async function runRankReset(kind){
  if(!rankAdminOpen){openRankReset('unlock');return}
