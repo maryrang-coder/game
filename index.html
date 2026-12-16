@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>중1 국어 문법 탐험대 - 픽셀 보드게임</title>
+<title>문법 탐험대 - 중1 국어 문법 보드게임</title>
 <script src="https://cdn.tailwindcss.com"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_20-10-21@1.0/DungGeunMo.css">
-<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&display=swap" rel="stylesheet">
 <style>
-*{font-family:'DungGeunMo',monospace;user-select:none}
+*{user-select:none}
 body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,transparent 20%),radial-gradient(#e9d5ff 20%,transparent 20%);background-size:24px 24px;background-position:0 0,12px 12px}
 .pixel-box{border:4px solid #475569;box-shadow:4px 4px 0 #cbd5e1}
 .pixel-box-sm{border:3px solid #475569;box-shadow:2px 2px 0 #cbd5e1}
@@ -23,16 +23,501 @@ body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,trans
 .timer-pulse{animation:pulse-red .5s infinite}
 @media(max-width:640px){.pixel-board-tile{min-height:68px}.pixel-board-tile .tile-label{font-size:10px}}
 </style>
-</head>
-<body class="text-slate-800 min-h-screen flex flex-col">
-<header class="bg-pink-200/90 backdrop-blur border-b-4 border-pink-400 p-4 sticky top-0 z-30 shadow-sm">
+<!-- 테마 토큰: 색·폰트·모서리·그림자는 여기서만 정합니다 (파스텔판) -->
+<style id="theme-tokens">
+:root{
+ --font-ui:'Pretendard Variable',Pretendard,-apple-system,'Malgun Gothic',sans-serif;
+ --font-read:'Pretendard Variable',Pretendard,-apple-system,'Malgun Gothic',sans-serif;
+ --bg:#fbf6f1;--bg-image:radial-gradient(#efdfe9 1.2px,transparent 1.2px);--bg-size:22px 22px;
+ --ink:#3a3150;--muted:#988fab;
+ --panel:#ffffff;--panel-2:#faf6fd;--field:#ffffff;--current-bg:#fff3f6;
+ --line:#eee5f5;--line-strong:#e2d6ee;--line-w:1px;--line-w-sm:1px;
+ --radius:22px;--radius-sm:12px;--radius-pill:999px;--pawn-radius:50%;
+ --shadow:0 10px 30px rgba(90,60,130,.08),0 2px 6px rgba(90,60,130,.05);--shadow-sm:0 2px 8px rgba(90,60,130,.07);
+ --btn-bg:#ffffff;--btn-line:#e2d6ee;--btn-shadow:0 2px 0 #e2d6ee;--press:1px;
+ --primary:#e25882;--primary-ink:#ffffff;--primary-line:#e25882;
+ --danger:#d6455d;--danger-bg:#fff0f2;
+ --ok:#1f8f62;--ok-bg:#e6f7ef;--bad:#d6455d;--bad-bg:#fff0f2;
+ --sel:#f0ebff;--sel-line:#9b87f5;--sel-shadow:0 0 0 3px #ddd3fd;
+ --disabled:#f2eef6;--focus:#c9b8ff;
+ --header-bg:rgba(255,255,255,.82);--header-border:1px solid #f0e6f3;--header-shadow:0 4px 20px rgba(90,60,130,.05);--header-ink:#3a3150;--header-muted:#988fab;
+ --path:#eadcf2;
+ --tile-quiz:#ffffff;--tile-start:#c9f0da;--tile-goal:#ffe49a;--tile-slime:#dcf5c2;--tile-bomb:#ffd3cf;--tile-goblin:#e4d9ff;--tile-thief:#ffd9f0;--tile-portal:#d3e9ff;
+ --tile-shadow:0 3px 10px rgba(90,60,130,.08);
+}
+</style>
+<!-- 공통 디자인 시스템: 위 토큰만 사용합니다 -->
+<style id="design-system">
+*{font-family:var(--font-ui);font-synthesis:none}
+#modal-question,#modal-options *,#result-explanation,#detail-quiz-question,#detail-quiz-options *,#detail-quiz-explanation,#final-mission-question,#final-mission-options *,#goblin-question,#wrong-review-list *,#quiz-usage-stats-list *,#quiz-error-reports-list *,#game-notice-message,input,textarea,select,option{font-family:var(--font-read)}
+body{background-color:var(--bg)!important;background-image:var(--bg-image)!important;background-size:var(--bg-size)!important;background-position:0 0!important;color:var(--ink)!important}
+
+/* 색 정리: 장식용 파스텔 색 → 패널·선·글자 한 가지씩, 초록·빨강은 정답·오답 전용 */
+:is([class*="bg-pink-"],[class*="bg-purple-"],[class*="bg-violet-"],[class*="bg-indigo-"],[class*="bg-amber-"],[class*="bg-sky-"],[class*="bg-cyan-"],[class*="bg-fuchsia-"],.bg-slate-50){background-color:var(--panel-2)!important}
+:is([class*="border-pink-"],[class*="border-purple-"],[class*="border-violet-"],[class*="border-indigo-"],[class*="border-amber-"],[class*="border-sky-"],[class*="border-slate-"],[class*="border-fuchsia-"]){border-color:var(--line)!important}
+:is([class*="text-pink-"],[class*="text-purple-"],[class*="text-violet-"],[class*="text-indigo-"],[class*="text-amber-"],[class*="text-sky-"],[class*="text-fuchsia-"]){color:var(--ink)!important}
+[class*="bg-emerald-"]{background-color:var(--ok-bg)!important}
+[class*="bg-rose-"]{background-color:var(--bad-bg)!important}
+[class*="border-emerald-"]{border-color:var(--ok)!important}
+[class*="border-rose-"]{border-color:var(--bad)!important}
+[class*="text-emerald-"]{color:var(--ok)!important}
+[class*="text-rose-"]{color:var(--bad)!important}
+.bg-emerald-400{background-color:var(--ok)!important}
+.bg-rose-600{background-color:var(--bad)!important;color:#fff!important}
+:is(.rounded,.rounded-lg,.rounded-xl,.rounded-2xl){border-radius:var(--radius-sm)!important}
+.rounded-full{border-radius:var(--radius-pill)!important}
+
+/* 카드 */
+body .pixel-box{background:var(--panel)!important;border:var(--line-w) solid var(--line-strong)!important;border-radius:var(--radius)!important;box-shadow:var(--shadow)!important}
+body .pixel-box-sm{border:var(--line-w-sm) solid var(--line-strong)!important;box-shadow:var(--shadow-sm)!important}
+
+/* 버튼 3단계: 주요 / 보조 / 위험 */
+body .pixel-btn{background:var(--btn-bg)!important;color:var(--ink)!important;border:var(--line-w-sm) solid var(--btn-line)!important;box-shadow:var(--btn-shadow)!important;border-radius:var(--radius-sm)!important;font-weight:700}
+body .pixel-btn:hover:not(:disabled){filter:brightness(.96)}
+body .pixel-btn:active:not(:disabled){top:var(--press);box-shadow:none!important}
+body .pixel-btn:is(.bg-amber-300,.bg-emerald-300,.bg-rose-400,.bg-sky-300,.bg-purple-300,.bg-indigo-300,.bg-violet-300),#app-header .pixel-btn.is-active{background:var(--primary)!important;color:var(--primary-ink)!important;border-color:var(--primary-line)!important}
+body .pixel-btn.bg-rose-200{background:var(--danger-bg)!important;color:var(--danger)!important;border-color:var(--danger)!important}
+#wrong-review-list .pixel-btn.bg-emerald-200{background:var(--ok-bg)!important;color:var(--ok)!important;border-color:var(--ok)!important}
+body .pixel-btn:disabled,body .pixel-btn.text-slate-400{background:var(--disabled)!important;color:var(--muted)!important;border-color:var(--line)!important;box-shadow:none!important;cursor:not-allowed}
+
+/* 입력칸 */
+body :is(input,textarea,select)[class]{background:var(--field)!important;border:2px solid var(--line-strong)!important;border-radius:var(--radius-sm)!important;color:var(--ink)}
+:is(input,textarea,select):focus{outline:3px solid var(--focus);outline-offset:1px}
+
+/* 헤더 */
+#app-header{background:var(--header-bg)!important;border-bottom:var(--header-border)!important;box-shadow:var(--header-shadow)!important}
+#app-header h1{color:var(--header-ink)!important}
+#app-header p{color:var(--header-muted)!important}
+.brand-mark{font-size:2rem;line-height:1}
+.teacher-tag{display:inline-block;margin-left:6px;padding:2px 8px;font-size:11px;background:var(--ink);color:var(--panel);border-radius:var(--radius-pill);vertical-align:middle}
+
+/* 차례 카드 */
+#turn-card{border-top-width:16px!important;border-top-color:var(--team,var(--primary))!important}
+.turn-chip{display:inline-block;padding:4px 12px;font-size:13px;font-weight:700;color:#fff;background:var(--team,var(--ink));border-radius:var(--radius-pill)}
+#turn-avatar{font-size:56px;line-height:1}
+#turn-name{font-size:26px;font-weight:700;line-height:1.2}
+#dice-visual{width:96px;height:96px;display:grid;place-items:center;font-size:52px;background:var(--btn-bg);border:var(--line-w) solid var(--line-strong);border-radius:var(--radius-sm);box-shadow:var(--btn-shadow);cursor:pointer}
+#roll-btn{font-size:1.25rem!important;padding:1rem!important}
+
+/* 점수판 */
+#scoreboard{display:flex;flex-direction:column;gap:8px}
+.score-row{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"av name pos" "av bar correct";gap:4px 10px;align-items:center;padding:8px 10px;background:var(--panel);border:var(--line-w-sm) solid var(--line-strong);border-left:10px solid var(--team);border-radius:var(--radius-sm)}
+.score-row.is-current{background:var(--current-bg);box-shadow:var(--shadow-sm)}
+.score-avatar{grid-area:av;font-size:30px;line-height:1}
+.score-name{grid-area:name;font-weight:700;font-size:15px;color:var(--team);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.score-pos{grid-area:pos;text-align:right;font-size:20px;font-weight:700}
+.score-pos small{font-size:11px;font-weight:400;margin-left:2px;color:var(--muted)}
+.score-bar{grid-area:bar;height:10px;background:var(--panel-2);border:2px solid var(--line-strong);border-radius:var(--radius-pill);overflow:hidden}
+.score-bar i{display:block;height:100%;background:var(--team)}
+.score-correct{grid-area:correct;font-size:12px;text-align:right;color:var(--muted)}
+
+/* 보드: ㄹ자로 이어지는 길 */
+.board-path{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;padding:4px 6px 8px 4px}
+.board-tile{position:relative;min-height:96px;padding:22px 4px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;background:var(--tile-quiz);border:var(--line-w-sm) solid var(--line-strong);border-radius:var(--radius-sm);box-shadow:var(--tile-shadow)}
+.board-tile[data-dir]::after{content:"";position:absolute;background:var(--path);border-radius:var(--radius-pill)}
+.board-tile[data-dir="right"]::after{left:calc(100% + var(--line-w-sm));top:calc(50% - 4px);width:16px;height:8px}
+.board-tile[data-dir="left"]::after{right:calc(100% + var(--line-w-sm));top:calc(50% - 4px);width:16px;height:8px}
+.board-tile[data-dir="down"]::after{top:calc(100% + var(--line-w-sm));left:calc(50% - 4px);width:8px;height:16px}
+.board-tile[data-type="start"]{background:var(--tile-start)}
+.board-tile[data-type="goal"]{background:var(--tile-goal)}
+.board-tile[data-kind="slime"]{background:var(--tile-slime)}
+.board-tile[data-kind="bomb"]{background:var(--tile-bomb)}
+.board-tile[data-kind="goblin"]{background:var(--tile-goblin)}
+.board-tile[data-kind="thief"]{background:var(--tile-thief)}
+.board-tile[data-kind="portal"]{background:var(--tile-portal)}
+.tile-num{position:absolute;top:4px;left:7px;font-size:13px;font-weight:700;opacity:.75}
+.tile-icon{font-size:28px;line-height:1}
+.tile-label{font-size:12px;font-weight:700;line-height:1.2;word-break:keep-all}
+.board-tile[data-type="quiz"] .tile-num{position:static;font-size:26px;opacity:1;line-height:1;margin-top:-10px}
+.board-tile[data-type="quiz"] .tile-icon{font-size:14px;opacity:.5}
+.board-tile[data-type="goal"] .tile-icon{font-size:36px}
+.tile-pawns{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin-top:auto}
+.board-tile.is-here{outline:4px solid var(--here,var(--primary));outline-offset:3px;z-index:1}
+.pawn{width:32px;height:32px;display:grid;place-items:center;font-size:20px;line-height:1;background:#fff;border:3px solid var(--team);border-radius:var(--pawn-radius);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.pawn.is-current{animation:pawn-hop .9s ease-in-out infinite}
+@keyframes pawn-hop{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.trap-dex>div{background:var(--panel)!important;border:var(--line-w-sm) solid var(--line-strong);border-left:10px solid var(--k,var(--line))!important}
+.trap-dex [data-kind="bomb"]{--k:var(--tile-bomb)}.trap-dex [data-kind="slime"]{--k:var(--tile-slime)}.trap-dex [data-kind="goblin"]{--k:var(--tile-goblin)}.trap-dex [data-kind="portal"]{--k:var(--tile-portal)}.trap-dex [data-kind="thief"]{--k:var(--tile-thief)}
+
+/* 문제 창: 교실 화면에서도 읽히게 크게 */
+#quiz-modal .modal-card{max-width:44rem!important}
+#modal-question{font-size:1.45rem!important;line-height:1.6!important}
+#trap-timer{font-size:2.25rem!important}
+:is(#modal-options .quiz-option,#final-mission-options>button){background:var(--btn-bg)!important;border:var(--line-w-sm) solid var(--line-strong)!important;font-size:1.1rem!important;padding:14px 16px!important}
+:is(#modal-options .quiz-option,#final-mission-options>button):hover{background:var(--panel-2)!important}
+:is(#modal-options .quiz-option.bg-purple-200,#final-mission-options>button.bg-amber-200){background:var(--sel)!important;border-color:var(--sel-line)!important;box-shadow:var(--sel-shadow)!important}
+:is(#modal-options .quiz-option,#final-mission-options>button)>b{width:32px!important;height:32px!important;flex-shrink:0;background:var(--panel-2)!important;border:2px solid var(--line-strong)!important}
+
+@media(max-width:640px){
+ .board-path{gap:9px}.board-tile{min-height:66px;padding-top:16px}.tile-label{display:none}.tile-icon{font-size:20px}
+ .board-tile[data-type="quiz"] .tile-num{font-size:17px}
+ .pawn{width:22px;height:22px;font-size:13px;border-width:2px}
+ .board-tile[data-dir="right"]::after,.board-tile[data-dir="left"]::after{width:9px}.board-tile[data-dir="down"]::after{height:9px}
+}
+@media(prefers-reduced-motion:reduce){.pawn.is-current,.animate-bounce{animation:none}}
+</style>
+<!-- ===== 테이블 위 보드게임: 나무 테이블·마분지 게임판·카드·말·주사위 ===== -->
+<style id="tabletop">
+:root{
+ --font-display:'Jua','Pretendard Variable',Pretendard,sans-serif;--font-logo:'Black Han Sans','Jua',sans-serif;
+ --ink:#2e2418;--muted:#7d6b55;--panel:#fbf3e1;--panel-2:#f3e6c9;--field:#fffdf7;--current-bg:#fff2c8;
+ --line:#e2d2ae;--line-strong:#cdb88d;--radius:14px;--radius-sm:10px;--pawn-radius:50%;
+ --shadow:0 2px 0 #d8c49a,0 14px 28px rgba(30,15,5,.45);--shadow-sm:0 2px 4px rgba(60,35,10,.18);
+ --btn-bg:#fffaf0;--btn-line:#c9b38a;--btn-shadow:0 3px 0 #b39a6c;--press:2px;
+ --primary:#c8442f;--primary-ink:#fff;--primary-line:#9e3121;
+ --danger:#b3261e;--danger-bg:#fde8e4;--ok:#2f7d4a;--ok-bg:#e3f2e1;--bad:#b3261e;--bad-bg:#fde8e4;
+ --sel:#fff0b8;--sel-line:#d4a017;--sel-shadow:0 0 0 3px #f3d36b;--disabled:#ece2cc;--focus:#e0a82e;
+ --header-bg:#2f1d10;--header-border:0 solid transparent;--header-shadow:0 2px 12px rgba(0,0,0,.45);--header-ink:#ffe7a8;--header-muted:#d9bf95;
+}
+/* 나무 테이블 */
+body{background-color:#6d4326!important;background-image:radial-gradient(ellipse at 50% 25%,rgba(255,220,170,.2),transparent 60%),radial-gradient(ellipse at 50% 120%,rgba(0,0,0,.5),transparent 60%),repeating-linear-gradient(90deg,rgba(0,0,0,.08) 0 2px,transparent 2px 150px),repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 1px,transparent 1px 7px),repeating-linear-gradient(87deg,rgba(60,30,10,.12) 0 3px,transparent 3px 41px),linear-gradient(90deg,#6b4024,#83512f 25%,#704427 50%,#87552f 75%,#6b4024)!important;background-size:auto!important;background-attachment:fixed!important}
+.pixel-box :is(h2,h3,h4),.mats-title,.setup-title{font-family:var(--font-display);font-weight:400!important;letter-spacing:.01em}
+body .pixel-btn{font-family:var(--font-display);font-weight:400;font-size:1.05em}
+body .pixel-btn:is(.bg-amber-300,.bg-emerald-300,.bg-rose-400,.bg-sky-300,.bg-purple-300,.bg-indigo-300,.bg-violet-300),#app-header .pixel-btn.is-active{box-shadow:0 4px 0 #7f2416,0 6px 10px rgba(0,0,0,.25)!important;text-shadow:0 1px 0 rgba(0,0,0,.25)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.icon-big{width:76px;height:76px;display:block;margin:0 auto;filter:drop-shadow(0 3px 2px rgba(0,0,0,.25))}
+.brand-mark-svg{width:40px;height:40px}
+.victory-crown{width:120px;height:120px;display:block;animation:crown-bob 1.6s ease-in-out infinite;filter:drop-shadow(0 6px 6px rgba(0,0,0,.3))}
+@keyframes crown-bob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-8px) rotate(3deg)}}
+
+/* 게임 중에는 앱 머리말을 숨기고 테이블만 보이게 */
+body.mode-game #app-header{display:none}
+.table-menu{display:none}
+body.mode-game .table-menu{display:inline-flex;position:fixed;top:12px;right:16px;z-index:40;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;background:rgba(30,18,8,.55);color:#f6e6c4;font-size:14px;font-weight:700;border:1px solid rgba(255,230,190,.25);backdrop-filter:blur(4px);cursor:pointer}
+.table-menu:hover{background:rgba(30,18,8,.75)}
+.table-menu svg{width:18px;height:18px}
+body.mode-game main{max-width:1520px!important;padding-top:52px!important}
+@media(min-width:1024px){
+ #game-play-panel{grid-template-columns:minmax(0,1fr) 310px!important;align-items:start;gap:28px!important}
+ #game-play-panel>aside{order:2;grid-column:auto!important}
+ #game-play-panel>.board-col{order:1;grid-column:auto!important}
+}
+
+/* 게임 상자 뚜껑 + 게임 준비 */
+#game-setup-panel{max-width:46rem!important;overflow:hidden}
+.box-lid{margin:-24px -24px 6px;background:#1f4d5c;color:#ffe7a8;text-align:center;padding:0 16px 22px;position:relative}
+.box-lid .lid-art{display:block;width:calc(100% + 32px);margin:0 -16px;height:auto}
+.lid-title{font-family:var(--font-logo);font-size:clamp(44px,8vw,72px);line-height:1;margin-top:-40px;position:relative;color:#ffe7a8;text-shadow:0 3px 0 #8a3b12,0 6px 0 #4a1f08,0 12px 20px rgba(0,0,0,.5);-webkit-text-stroke:1.5px #4a1f08}
+.lid-sub{font-family:var(--font-display);font-size:19px;color:#fff;margin-top:10px}
+.lid-badges{display:flex;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+.lid-badges span{font-size:13px;font-weight:700;padding:4px 12px;border-radius:999px;background:rgba(255,231,168,.14);border:1px solid rgba(255,231,168,.5)}
+.setup-title{font-size:28px;color:var(--ink)}
+.setup-team{display:inline-flex;align-items:center;gap:4px}
+.pawn-inline{width:18px;height:24px;display:inline-block;vertical-align:-6px}
+.start-btn{font-size:1.35rem!important}
+
+/* 게임판: 마분지 판 + 인쇄면 + 접힌 자국 */
+.board-col{min-width:0}
+.board-frame{position:relative;padding:14px;border-radius:26px;background:#2d6a57;box-shadow:inset 0 0 0 3px #3f8a72,0 6px 0 #1f4d3f,0 10px 0 #163a2f,0 30px 46px rgba(0,0,0,.5)}
+.board-print{position:relative;container-type:inline-size;border-radius:16px;overflow:hidden;background:#d8f2e6;box-shadow:inset 0 0 0 4px #fff}
+.board-print::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;border-radius:16px;box-shadow:inset 0 0 0 4px rgba(255,255,255,.9),inset 0 0 40px rgba(45,106,87,.18)}
+.board-svg{display:block;width:100%;height:auto}
+.sp-num{font-family:var(--font-display);font-size:30px;fill:#1f3a2e}
+.sp-start{font-family:var(--font-display);font-size:26px;fill:#fff}
+.sp-badge{font-family:var(--font-display);font-size:15px;fill:#1f3a2e}
+.sp-label{font-family:var(--font-display);font-size:19px;fill:#1f5a48;paint-order:stroke;stroke:#ffffff;stroke-width:7px;stroke-linejoin:round}
+.board-logo{font-family:var(--font-display);font-size:44px;fill:#2d6a57}
+.board-logo-sub{font-family:var(--font-display);font-size:15px;fill:#5aa58b}
+
+/* 말 토큰 */
+.token-layer{position:absolute;inset:0;pointer-events:none;z-index:2}
+.token{position:absolute;width:4.4cqw;height:5.7cqw;transform:translate(calc(-50% + var(--dx,0cqw)),calc(-86% + var(--dy,0cqw)));transition:left .26s ease,top .26s ease}
+.token-body,.token-body svg{width:100%;height:100%;display:block}
+.token-body{filter:drop-shadow(0 .3cqw .25cqw rgba(0,0,0,.35))}
+.token.hop .token-body{animation:pawn-step .28s ease-out}
+@keyframes pawn-step{0%{transform:translateY(0)}45%{transform:translateY(-1.8cqw) scale(1.05)}100%{transform:translateY(0)}}
+.token.is-current::before{content:"";position:absolute;left:50%;bottom:-.2cqw;width:5.2cqw;height:1.8cqw;transform:translateX(-50%);border-radius:50%;border:.35cqw solid var(--team);box-shadow:0 0 1cqw var(--team);animation:token-ring 1.3s ease-in-out infinite}
+@keyframes token-ring{0%,100%{opacity:.95}50%{opacity:.35}}
+
+/* 차례 표지판과 주사위 쟁반 */
+#turn-card{background:var(--panel)!important;border-top:12px solid var(--team,var(--primary))!important}
+.turn-chip{font-family:var(--font-display);font-weight:400;font-size:15px}
+#turn-avatar svg{width:48px;height:62px;display:block}
+#turn-name{font-family:var(--font-display);font-size:28px;font-weight:400}
+#dice-visual.dice-tray{width:180px;height:126px;margin:14px auto 8px;border:0;border-radius:18px;background:radial-gradient(ellipse at 50% 40%,#2e7d5b,#1b4f39 72%);box-shadow:inset 0 6px 14px rgba(0,0,0,.55),inset 0 -2px 0 rgba(255,255,255,.08),0 0 0 9px #8a5a33,0 0 0 11px #5e3a1e,0 10px 18px rgba(0,0,0,.35);display:grid;place-items:center;perspective:520px;cursor:pointer;font-size:0}
+.dice-hop{transform-style:preserve-3d}
+#dice-visual.rolling .dice-hop{animation:dice-toss 1.1s cubic-bezier(.2,.7,.3,1)}
+@keyframes dice-toss{0%{transform:translate(-50px,-30px)}30%{transform:translate(30px,14px)}55%{transform:translate(-12px,4px)}78%{transform:translate(6px,-2px)}100%{transform:translate(0,0)}}
+.dice-cube{width:60px;height:60px;position:relative;transform-style:preserve-3d;transition:transform 1.1s cubic-bezier(.2,.75,.25,1)}
+.dice-face{position:absolute;inset:0;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:8px;background:#fffdf6;border-radius:11px;box-shadow:inset 0 0 0 1px #ddd2bd,inset -5px -5px 10px rgba(0,0,0,.09)}
+.dice-face i{display:block}
+.dice-face .pip{width:11px;height:11px;border-radius:50%;background:#2a2a2a;place-self:center;box-shadow:inset 0 2px 2px rgba(0,0,0,.5)}
+.dice-face.f1 .pip{background:#c8442f;width:15px;height:15px}
+.f1{transform:translateZ(30px)}.f6{transform:rotateY(180deg) translateZ(30px)}.f3{transform:rotateY(90deg) translateZ(30px)}.f4{transform:rotateY(-90deg) translateZ(30px)}.f2{transform:rotateX(90deg) translateZ(30px)}.f5{transform:rotateX(-90deg) translateZ(30px)}
+#roll-btn{display:flex;align-items:center;justify-content:center;gap:8px}
+.btn-ico{width:24px;height:24px;color:var(--primary)}
+
+/* 카드 더미 */
+.deck-area{display:flex;align-items:center;gap:16px;padding:6px 6px 6px 14px;color:#f6e6c4}
+.deck{position:relative;width:70px;height:96px;flex-shrink:0;transform:rotate(-4deg)}
+.deck span{position:absolute;inset:0;border-radius:9px;background:radial-gradient(circle,#1f4d5c 0 22%,transparent 23%),repeating-linear-gradient(45deg,#c8442f 0 7px,#b03a27 7px 14px);box-shadow:inset 0 0 0 4px #fbf3e1,inset 0 0 0 5.5px #e9c46a,0 1px 0 #d8c49a,0 3px 4px rgba(0,0,0,.35)}
+.deck span:nth-child(2){transform:translate(-3px,-3px)}.deck span:nth-child(3){transform:translate(-6px,-6px) rotate(-2deg)}
+.deck-area b{font-family:var(--font-display);font-weight:400;font-size:22px;display:block;color:#ffe7a8}
+#active-quiz-info{font-size:13px;color:#f6e6c4!important}
+
+/* 팀 말판 */
+.mats-title{font-size:20px;color:var(--ink)}
+.score-row{position:relative;background:#fffaf0!important;border:1px solid #d9c49b!important;border-left:12px solid var(--team)!important;border-radius:10px!important;box-shadow:0 2px 0 #d8c49a,0 6px 10px rgba(40,20,5,.15);transition:transform .2s}
+.score-row.is-current{background:var(--current-bg)!important;transform:translateX(-6px)}
+.score-avatar svg{width:30px;height:40px;display:block}
+.score-name{font-family:var(--font-display);font-weight:400!important;font-size:17px!important}
+.score-pos{font-family:var(--font-display);font-weight:400!important;font-size:22px!important}
+.mat-flag{font-style:normal;font-size:11px;padding:1px 6px;border-radius:999px;background:#c3eaa4;color:#2f5e1e;margin-left:4px;vertical-align:2px}
+.first-token{position:absolute;right:-12px;top:-12px;width:32px;height:32px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35));animation:crown-bob 2s ease-in-out infinite}
+.first-token svg{width:100%;height:100%}
+#restart-game-btn{background:rgba(255,250,240,.85)!important}
+
+/* 규칙 요약 카드 */
+.ref-card{margin:26px auto 4px;background:var(--panel);border-radius:14px;padding:14px 18px;box-shadow:inset 0 0 0 5px var(--panel),inset 0 0 0 6.5px #d9c49b,0 12px 24px rgba(0,0,0,.4);transform:rotate(-.6deg);max-width:1040px}
+.ref-title{font-family:var(--font-display);font-size:18px;margin-bottom:8px;color:#5b3a1e}
+.ref-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.ref-item{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.4;color:var(--ink)}
+.ref-item>svg{width:38px;height:38px;flex-shrink:0}
+.ref-item b{font-family:var(--font-display);font-weight:400;font-size:16px;display:block}
+@media(max-width:900px){.ref-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 모든 창을 '카드'처럼: 두꺼운 종이 + 안쪽 테두리 */
+body .modal-card.pixel-box{position:relative;background:var(--panel)!important;border:0!important;border-radius:18px!important;box-shadow:inset 0 0 0 7px var(--panel),inset 0 0 0 9px #d9c49b,0 24px 50px rgba(0,0,0,.55)!important}
+#quiz-modal,#result-modal,#final-mission-modal,#game-notice-modal{perspective:1600px}
+.card-band{display:flex;align-items:center;gap:10px;margin:-24px -24px 6px!important;padding:12px 20px;border-radius:18px 18px 0 0;background:var(--band,#2f6f8f);color:#fff;font-family:var(--font-display);font-size:19px}
+.card-band svg{width:32px;height:32px;flex-shrink:0;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3));background:#fbf3e1;border-radius:50%;padding:3px}
+.card-band #modal-category{font-family:var(--font-display)}
+.card-band #modal-author{margin-left:auto;font-family:var(--font-ui);font-size:13px;opacity:.92}
+#quiz-modal{--band:#6b6b6b}
+#quiz-modal[data-cat="단어와 형태소"]{--band:#2f6f9f}#quiz-modal[data-cat="어근과 접사"]{--band:#3f8a4f}#quiz-modal[data-cat="단어의 종류"]{--band:#c96f22}#quiz-modal[data-cat="새말의 형성"]{--band:#7b5bb5}
+#quiz-modal[data-cat="bomb"]{--band:#c8442f}#quiz-modal[data-cat="thief"]{--band:#c2477f}#quiz-modal[data-cat="goblin"]{--band:#4b2f6b}
+#quiz-modal .modal-card{animation:card-draw .8s cubic-bezier(.2,.75,.25,1) both;transform-style:preserve-3d}
+#quiz-modal .modal-card::after{content:"문법 탐험대";position:absolute;inset:0;border-radius:18px;display:flex;align-items:center;justify-content:center;font-family:var(--font-logo);font-size:46px;color:#ffe7a8;text-shadow:0 3px 0 #4a1f08;background:radial-gradient(circle at 50% 50%,#1f4d5c 0 30%,transparent 31%),repeating-linear-gradient(45deg,#c8442f 0 14px,#b03a27 14px 28px);box-shadow:inset 0 0 0 9px var(--panel),inset 0 0 0 12px #e9c46a;transform:scaleX(-1);animation:card-back .8s linear both;pointer-events:none;z-index:5}
+@keyframes card-draw{0%{transform:translate(34vw,26vh) rotate(16deg) rotateY(180deg) scale(.35)}55%{transform:translate(0,-12px) rotate(-3deg) rotateY(90deg) scale(.95)}100%{transform:none}}
+@keyframes card-back{0%,54%{opacity:1}55%,100%{opacity:0;visibility:hidden}}
+#result-modal .modal-card,#final-mission-modal .modal-card,#game-notice-modal .modal-card{animation:card-flip .5s ease-out both}
+@keyframes card-flip{0%{transform:rotateY(-90deg) scale(.96)}100%{transform:none}}
+#final-mission-modal .modal-card{box-shadow:inset 0 0 0 7px var(--panel),inset 0 0 0 10px #e9b44c,0 0 40px rgba(255,200,80,.35),0 24px 50px rgba(0,0,0,.55)!important}
+#result-title,#game-notice-title,#final-mission-modal h2,#victory-modal h2{font-family:var(--font-display);font-weight:400!important}
+#trap-timer{font-family:var(--font-display);font-size:30px!important;border-radius:999px!important;width:max-content;margin-left:auto!important;margin-right:auto!important;padding:4px 26px!important}
+@media(prefers-reduced-motion:reduce){#quiz-modal .modal-card,#quiz-modal .modal-card::after,#result-modal .modal-card,.token.hop .token-body,.victory-crown,.first-token,.token.is-current::before{animation:none!important}#quiz-modal .modal-card::after{display:none}}
+
+/* 출제·관리 화면(머리말) */
+#app-header{background:linear-gradient(#3a2414,#2a190c)!important}
+@media(max-width:640px){.token{width:5.2cqw;height:6.8cqw}.ref-card{transform:none}#dice-visual.dice-tray{width:150px;height:108px}}
+</style>
+<!-- ===== 민트 캐릭터 테마: 게임판과 같은 화풍(진한 초록 테두리·둥근 모서리·파스텔 색)으로 화면 전체를 통일 ===== -->
+<style id="mint-theme">
+:root{
+ --ink:#1f3a2e;--muted:#4f7f6d;--panel:#ffffff;--panel-2:#eefaf4;--field:#ffffff;--current-bg:#fff6d6;
+ --line:#bfe5d3;--line-strong:#2d6a57;--line-w:3px;--line-w-sm:2.5px;--radius:24px;--radius-sm:16px;
+ --shadow:0 6px 0 #2d6a57,0 14px 24px rgba(31,77,63,.18);--shadow-sm:0 3px 0 #2d6a57;
+ --btn-bg:#ffffff;--btn-line:#2d6a57;--btn-shadow:0 4px 0 #2d6a57;--press:3px;
+ --primary:#ff7b7b;--primary-ink:#fff;--primary-line:#2d6a57;
+ --sel:#fff3c4;--sel-line:#2d6a57;--sel-shadow:0 0 0 4px #ffd166;--disabled:#e7f1ec;--focus:#ffb703;
+ --header-bg:#ffffff;--header-shadow:0 4px 0 #2d6a57;--header-ink:#2d6a57;--header-muted:#4f7f6d;
+ --mint:#d8f2e6;--mint-2:#c4ebd7;--sun:#ffd166;--sky:#9ad0f5;--pink:#f7a8c4;--lime:#b8e986;
+}
+/* 바탕: 민트 땡땡이 테이블보 */
+body{background-color:#bfe8d4!important;background-image:radial-gradient(circle,#d4f1e3 0 7px,transparent 7.5px),radial-gradient(circle,#d4f1e3 0 7px,transparent 7.5px)!important;background-size:56px 56px!important;background-position:0 0,28px 28px!important;background-attachment:fixed!important}
+body .pixel-box{border-radius:var(--radius)!important}
+body .pixel-btn:is(.bg-amber-300,.bg-emerald-300,.bg-rose-400,.bg-sky-300,.bg-purple-300,.bg-indigo-300,.bg-violet-300),#app-header .pixel-btn.is-active{box-shadow:0 5px 0 #2d6a57!important;text-shadow:none}
+.table-menu,body.mode-game .table-menu{background:#fff;color:#2d6a57;border:2.5px solid #2d6a57;box-shadow:0 3px 0 #2d6a57;backdrop-filter:none}
+.table-menu:hover{background:#eefaf4}
+#app-header{background:#fff!important;border-bottom:3px solid #2d6a57!important}
+#app-header h1,#app-header p{color:#2d6a57!important}
+/* 상자 뚜껑 */
+.box-lid{background:#2d6a57;color:#fff}
+.lid-title{color:#fff;-webkit-text-stroke:0;text-shadow:0 4px 0 #1f4d3f,0 8px 14px rgba(0,0,0,.25);font-family:var(--font-display)}
+.lid-badges span{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.55);color:#fff}
+/* 차례 카드·주사위 쟁반 */
+#turn-card{border-top:14px solid var(--team,var(--primary))!important}
+#dice-visual.dice-tray{background:#9ad0f5;box-shadow:inset 0 5px 0 rgba(45,106,87,.25),0 0 0 4px #2d6a57,0 6px 0 4px #2d6a57;border-radius:24px}
+.dice-face{box-shadow:inset 0 0 0 2.5px #2d6a57,inset -5px -5px 8px rgba(0,0,0,.07)}
+.dice-face .pip{background:#1f3a2e;box-shadow:none}
+.dice-face.f1 .pip{background:#ff7b7b}
+.btn-ico{color:#fff}
+/* 카드 더미 */
+.deck-area{color:var(--ink);background:#fff;border:3px solid #2d6a57;border-radius:24px;box-shadow:0 6px 0 #2d6a57;padding:12px 14px}
+.deck span{background:radial-gradient(circle,#fff 0 16%,transparent 17%),radial-gradient(circle at 25% 25%,#ffd166 0 9%,transparent 10%),radial-gradient(circle at 75% 75%,#f7a8c4 0 9%,transparent 10%),#7ad08a;box-shadow:inset 0 0 0 4px #fff,0 0 0 2.5px #2d6a57,0 3px 0 2.5px #2d6a57}
+.deck-area b{color:#2d6a57}
+#active-quiz-info{color:var(--muted)!important}
+/* 팀 말판 */
+.score-row{background:#fff!important;border:2.5px solid #2d6a57!important;border-left:12px solid var(--team)!important;box-shadow:0 3px 0 #2d6a57}
+.score-row.is-current{background:var(--current-bg)!important}
+.score-bar{border-color:#2d6a57!important}
+#restart-game-btn{background:#fff!important}
+/* 규칙 요약 카드 */
+.ref-card{background:#fff;border:3px solid #2d6a57;box-shadow:0 6px 0 #2d6a57;transform:none}
+.ref-title{color:#2d6a57}
+/* 문제·정답·안내 카드 */
+body .modal-card.pixel-box{background:#fff!important;border:3px solid #2d6a57!important;border-radius:26px!important;box-shadow:0 8px 0 #2d6a57,0 24px 50px rgba(0,0,0,.35)!important}
+.card-band{margin:-24px -24px 6px!important;border-radius:23px 23px 0 0;border-bottom:3px solid #2d6a57}
+.card-band svg{background:#fff;box-shadow:0 0 0 2px #2d6a57;filter:none}
+#quiz-modal[data-cat="단어와 형태소"]{--band:#4aa3df}#quiz-modal[data-cat="어근과 접사"]{--band:#45b36b}#quiz-modal[data-cat="단어의 종류"]{--band:#f0a13a}#quiz-modal[data-cat="새말의 형성"]{--band:#9b7be0}
+#quiz-modal[data-cat="bomb"]{--band:#ff7b7b}#quiz-modal[data-cat="thief"]{--band:#e77fb3}#quiz-modal[data-cat="goblin"]{--band:#8a63d2}
+#quiz-modal .modal-card::after{content:"문법 탐험대";font-family:var(--font-display);color:#fff;text-shadow:0 3px 0 #2d6a57;background:radial-gradient(circle at 20% 22%,#ffd166 0 5%,transparent 5.5%),radial-gradient(circle at 80% 78%,#f7a8c4 0 5%,transparent 5.5%),radial-gradient(circle at 80% 22%,#9ad0f5 0 5%,transparent 5.5%),radial-gradient(circle at 20% 78%,#b8e986 0 5%,transparent 5.5%),#7ad08a;box-shadow:inset 0 0 0 10px #fff,inset 0 0 0 13px #2d6a57;border-radius:23px}
+#final-mission-modal .modal-card{box-shadow:0 0 0 5px #ffd166,0 8px 0 5px #2d6a57,0 0 40px rgba(255,209,102,.5)!important}
+:is(#modal-options .quiz-option,#final-mission-options>button){border-radius:16px!important;box-shadow:0 3px 0 #2d6a57!important}
+/* ===== 활동 탭: 1 문제 만들기 → 2 문제 풀기 → 3 보드게임 ===== */
+.table-menu,#app-header nav{display:none!important}
+#app-header{position:static!important}
+body.mode-game main{padding-top:8px!important}
+.mode-tabs{position:relative;z-index:5;display:flex;justify-content:center;gap:10px;padding:12px 12px 10px}
+.mode-tab{display:flex;align-items:center;gap:10px;padding:6px 16px 6px 8px;min-width:180px;border-radius:999px;background:#fff;border:3px solid #2d6a57;box-shadow:0 4px 0 #2d6a57;color:#1f3a2e;cursor:pointer;position:relative;text-align:left;transition:transform .1s}
+.mode-tab:hover{transform:translateY(-1px)}
+.mode-tab:active{transform:translateY(3px);box-shadow:0 1px 0 #2d6a57}
+.mode-step{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-family:var(--font-display);font-size:22px;border:2.5px solid #2d6a57;background:var(--c);flex-shrink:0}
+.mode-text b{display:block;font-family:var(--font-display);font-weight:400;font-size:20px;line-height:1.1}
+.mode-text small{display:block;font-size:12px;color:#4f7f6d;font-weight:700}
+.tab-create{--c:#ff7b7b}.tab-practice{--c:#9ad0f5}.tab-game{--c:#ffd166}
+.mode-tab.is-active{background:var(--c)}
+.mode-tab.is-active .mode-step{background:#fff}
+.tab-create:not(.is-active)::after{content:"여기서 시작!";position:absolute;top:-12px;right:-6px;font-size:12px;font-weight:800;color:#fff;background:#ff5d73;border:2px solid #2d6a57;border-radius:999px;padding:1px 8px;animation:start-bob 1.4s ease-in-out infinite}
+@keyframes start-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.top3-link{margin-top:10px;font-size:14px;font-weight:800;color:#2d6a57;text-decoration:underline;text-underline-offset:3px}
+.mode-text b{white-space:nowrap}
+@media(max-width:720px){.mode-tabs{gap:6px;padding:10px 6px 12px}.mode-tab{min-width:0;gap:6px;padding:5px 10px 5px 5px}.mode-text small{display:none}.mode-text b{font-size:15px}.mode-step{width:30px;height:30px;font-size:17px}.tab-create:not(.is-active)::after{display:none}}
+/* ===== 문제만 풀기 ===== */
+#practice-tab{max-width:860px;margin:18px auto 0}
+.practice-setup{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:16px}
+.practice-setup label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:800;color:#2d6a57}
+.practice-setup select{min-width:170px;padding:10px 12px;border:2.5px solid #2d6a57;border-radius:14px;background:#fff;font-size:15px}
+.practice-start{padding:11px 26px!important;font-size:1.2rem!important}
+.top3-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.top3-empty{margin-top:14px;padding:18px;border:2.5px dashed #9cc9b6;border-radius:16px;text-align:center;color:#4f7f6d;font-weight:700}
+.top3-list{margin-top:14px;display:grid;gap:14px}
+.top3-item{display:flex;gap:14px;padding:16px;border:2.5px solid #2d6a57;border-radius:18px;background:#fbfffd;box-shadow:0 3px 0 #2d6a57}
+.top3-rank{width:44px;height:44px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;font-family:var(--font-display);font-size:24px;border:2.5px solid #2d6a57;background:#ffd166}
+.top3-item:nth-child(2) .top3-rank{background:#e3e8ef}.top3-item:nth-child(3) .top3-rank{background:#f2c39a}
+.top3-body{flex:1;min-width:0}
+.top3-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cat-chip{font-size:12px;font-weight:800;padding:2px 10px;border-radius:999px;background:#d8f2e6;color:#2d6a57;border:2px solid #2d6a57}
+.wrong-rate{font-size:13px;font-weight:800;color:#d9485f}
+.top3-q{margin:8px 0;font-size:18px;font-weight:800;color:#1f3a2e}
+.top3-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.top3-opts li{display:flex;gap:8px;align-items:center;padding:7px 10px;border-radius:12px;background:#fff;border:2px solid #bfe5d3;font-size:14px}
+.top3-opts b,.practice-option b{width:24px;height:24px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;font-size:13px;background:#eefaf4;border:2px solid #2d6a57}
+.top3-try{margin-top:10px;font-size:14px;font-weight:800;color:#2d6a57}
+@media(max-width:640px){.top3-opts{grid-template-columns:1fr}}
+.ps-top{display:flex;align-items:center;gap:10px}
+.ps-count{font-family:var(--font-display);font-size:20px;color:#2d6a57}
+.ps-quit{margin-left:auto;font-size:13px;font-weight:800;color:#4f7f6d;text-decoration:underline}
+.ps-bar{margin:10px 0 6px;height:12px;border-radius:999px;background:#eefaf4;border:2px solid #2d6a57;overflow:hidden}
+.ps-bar i{display:block;height:100%;background:#7ad08a;transition:width .3s}
+.ps-meta{font-size:12px;color:#4f7f6d;font-weight:700}
+.ps-question{margin:10px 0 16px;font-size:24px;font-weight:800;line-height:1.4;color:#1f3a2e}
+.ps-options{display:grid;gap:10px}
+.practice-option{display:flex;gap:12px;align-items:center;text-align:left;padding:14px 16px;border-radius:16px;background:#fff;border:2.5px solid #2d6a57;box-shadow:0 3px 0 #2d6a57;font-size:17px;cursor:pointer}
+.practice-option.is-selected{background:#fff3c4;box-shadow:0 0 0 4px #ffd166,0 3px 0 #2d6a57}
+.practice-option.is-answer{background:#dff6e4;border-color:#2f8f4e}
+.practice-option.is-answer b{background:#2f8f4e;color:#fff;border-color:#2f8f4e}
+.practice-option.is-wrong{background:#ffe3e6;border-color:#d9485f}
+.practice-option.is-wrong b{background:#d9485f;color:#fff;border-color:#d9485f}
+.practice-option:disabled{cursor:default}
+.ps-feedback{margin-top:16px;padding:14px 16px;border-radius:16px;border:2.5px solid}
+.ps-feedback.ok{background:#e9f8ec;border-color:#2f8f4e;color:#1f5a33}
+.ps-feedback.bad{background:#fff0f1;border-color:#d9485f;color:#7a2232}
+.ps-feedback b{font-family:var(--font-display);font-weight:400;font-size:20px}
+.ps-feedback p{margin-top:4px;color:#1f3a2e}
+.ps-action{display:block;width:100%;margin-top:18px;padding:14px!important;font-size:1.2rem!important}
+.ps-summary{text-align:center}
+.ps-score{font-size:20px;margin:6px 0 14px}.ps-score b{font-family:var(--font-display);font-size:44px;color:#2d6a57}
+.ps-review{text-align:left;display:grid;gap:10px;margin-bottom:16px}
+.ps-review-item{padding:12px 14px;border-radius:14px;border:2px solid #f0b3bc;background:#fff7f8}
+.ps-summary-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+/* ===== 게임 끝: 팀별 정답률 ===== */
+#victory-modal .modal-card{max-width:34rem!important;max-height:92vh;overflow-y:auto}
+.victory-learning{text-align:left;padding:14px;border:2.5px solid #2d6a57;border-radius:18px;background:#fbfffd}
+.vl-title{font-family:var(--font-display);font-size:20px;color:#2d6a57;margin-bottom:6px}
+.vl-note{font-size:14px;margin-bottom:8px;padding:8px 10px;border-radius:12px;background:#fff6d6}
+.vl-teams{display:grid;gap:8px}
+.vl-team{display:grid;grid-template-columns:30px 1fr 56px;grid-template-areas:"pawn name rate" "pawn bar count";gap:2px 10px;align-items:center}
+.vl-pawn{grid-area:pawn}.vl-pawn svg{width:30px;height:40px;display:block}
+.vl-name{grid-area:name;font-family:var(--font-display);font-size:17px}.vl-name em{font-style:normal;font-size:11px;font-weight:800;color:#fff;background:#2f8f4e;border-radius:999px;padding:1px 8px;vertical-align:2px;font-family:var(--font-ui)}
+.vl-bar{grid-area:bar;height:12px;border-radius:999px;background:#eefaf4;border:2px solid #2d6a57;overflow:hidden}.vl-bar i{display:block;height:100%;background:var(--team)}
+.vl-rate{grid-area:rate;font-family:var(--font-display);font-size:24px;text-align:right;color:#1f3a2e}
+.vl-count{grid-area:count;font-size:11px;color:#4f7f6d;text-align:right;white-space:nowrap}
+.vl-weak{margin-top:12px;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:14px;background:#fff0f1;border:2px solid #f0b3bc;font-size:13px}
+.vl-weak-name{font-family:var(--font-display);font-size:24px;color:#d9485f}
+.vl-weak small{color:#4f7f6d;font-weight:700}
+/* ===== 게임 준비: 남은 오답 안내 ===== */
+.pending-review-card{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px 16px;border:2.5px solid #f0b3bc;border-radius:16px;background:#fff0f1;text-align:left}
+.pending-review-card.hidden{display:none}.prc-text{flex:1 1 200px}.prc-text b{color:#a3293d}.prc-text p{font-size:13px;color:#7a4450;margin-top:2px}
+.start-btn.is-blocked{opacity:.55;filter:grayscale(.4)}
+/* ===== 오답 분석 공개 스위치 ===== */
+.reveal-box{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:12px 14px;border:2.5px solid #2d6a57;border-radius:16px;background:#fff;text-align:left}
+.reveal-text{flex:1 1 260px;display:grid;gap:3px}.reveal-text small{font-weight:700;color:#4f7f6d}
+.top3-locked{padding:18px;border-radius:14px;background:#f4faf7;border:2px dashed #9fcfb9;text-align:center;font-weight:800;color:#2d6a57}
+.top3-open{font-family:var(--font-ui);font-size:11px;font-weight:800;color:#fff;background:#2f8f4e;border-radius:999px;padding:2px 8px;vertical-align:3px}
+.top3-opts li.is-trap{background:#fff0f1;border-color:#f0b3bc;flex-wrap:wrap}.top3-opts li em{margin-left:auto;font-style:normal;font-size:11px;font-weight:800;color:#d9485f;white-space:nowrap}
+.top3-trap{margin-top:8px;font-size:13px;padding:6px 10px;border-radius:10px;background:#fff6d6}
+/* ===== 내가 만든 문제 성적표 ===== */
+.mqr-list{margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.mqr-item{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;padding:12px 14px;border:2.5px solid #2d6a57;border-radius:16px;background:#fff}
+.mqr-q{font-weight:800;font-size:14px;line-height:1.45}
+.mqr-stat{text-align:right}.mqr-stat b{display:block;font-family:var(--font-display);font-size:26px;line-height:1}.mqr-stat span{font-size:11px;color:#4f7f6d;white-space:nowrap}
+.mqr-tip{grid-column:1/-1;font-size:13px;padding:6px 10px;border-radius:10px;background:#f4faf7}
+.mqr-good{border-left-color:#7ad08a}.mqr-easy{border-left-color:#9ad0f5}.mqr-hard{border-left-color:#ff7b7b}.mqr-wait{border-left-color:#d6dcd9}
+</style>
+<style id="rank-tab-style">
+:root{--rank-ink:#2d6a57;--rank-tab:#c9b6f2}
+.tab-rank{--c:var(--rank-tab)}
+.practice-setup input{min-width:170px;padding:10px 12px;border:2.5px solid var(--rank-ink);border-radius:14px;background:#fff;font-size:15px}
+.ps-nick{margin-left:auto;font-weight:800;font-size:13px;padding:2px 10px;border:2px solid var(--rank-ink);border-radius:999px;background:#fff}
+.ps-nick+.ps-quit{margin-left:6px}
+.ps-time{margin-top:4px;font-weight:700;color:#4b5563}
+.ps-rank-note{margin-top:8px;font-size:14px;color:#6b7280}.ps-rank-note.is-ok{color:#047857;font-weight:800}
+.rank-board{margin-top:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media(max-width:900px){.rank-board{grid-template-columns:1fr}}
+.rank-col{border:2.5px solid var(--rank-ink);border-radius:18px;padding:14px;background:#fff;box-shadow:0 3px 0 var(--rank-ink);min-width:0}
+.rank-col-title{font-family:var(--font-display);font-size:20px;margin-bottom:8px;color:var(--rank-ink)}
+.rank-list{display:grid;gap:6px}
+.rank-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;grid-template-areas:"no name score" "no name time";column-gap:8px;align-items:center;padding:6px 8px;border-radius:12px;background:#f5f7f6}
+.rank-no{grid-area:no;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:#fff;border:2px solid var(--rank-ink)}
+.rank-row.top1 .rank-no{background:#ffd166}.rank-row.top2 .rank-no{background:#e3e8ef}.rank-row.top3 .rank-no{background:#f2c39a}
+.rank-name{grid-area:name;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank-score{grid-area:score;text-align:right;font-size:13px;white-space:nowrap}.rank-score b{font-size:16px}
+.rank-time{grid-area:time;text-align:right;font-size:12px;color:#6b7280}
+.rank-empty{padding:14px;text-align:center;color:#6b7280;border:2px dashed #cbd5e1;border-radius:12px;font-size:14px}
+.rank-admin{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+@media(max-width:600px){.mode-tabs{gap:4px;padding:8px 4px 10px}.mode-tab{flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:2px;padding:5px 2px;border-radius:16px;text-align:center}.mode-text b{font-size:12px;white-space:nowrap}.mode-step{width:24px;height:24px;font-size:14px}}
+</style></head>
+<body class="mode-game text-slate-800 min-h-screen flex flex-col">
+<!-- 게임 아이콘 세트: 이모지 대신 같은 화풍의 그림을 씁니다 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="ico-scroll" viewBox="0 0 64 64"><rect x="14" y="10" width="36" height="44" rx="4" fill="#f6e7c4" stroke="#8a6a3a" stroke-width="3"/><rect x="10" y="6" width="44" height="9" rx="4.5" fill="#d9b779" stroke="#8a6a3a" stroke-width="3"/><rect x="10" y="49" width="44" height="9" rx="4.5" fill="#d9b779" stroke="#8a6a3a" stroke-width="3"/><path d="M21 24h22M21 31h22M21 38h15" stroke="#8a6a3a" stroke-width="3" stroke-linecap="round"/></symbol>
+<symbol id="ico-flag" viewBox="0 0 64 64"><path d="M18 8v50" stroke="#5b3a1e" stroke-width="5" stroke-linecap="round"/><path d="M20 10h30l-7 9 7 9H20z" fill="#e63946" stroke="#7a1d24" stroke-width="3" stroke-linejoin="round"/></symbol>
+<symbol id="ico-chest" viewBox="0 0 64 64"><rect x="8" y="28" width="48" height="26" rx="4" fill="#b5651d" stroke="#5b2f0b" stroke-width="3"/><path d="M8 30c0-12 8-18 24-18s24 6 24 18z" fill="#cf7d2e" stroke="#5b2f0b" stroke-width="3"/><rect x="8" y="28" width="48" height="6" fill="#f2c14e" stroke="#5b2f0b" stroke-width="2"/><path d="M22 14v14M42 14v14M22 34v20M42 34v20" stroke="#f2c14e" stroke-width="3"/><rect x="27" y="30" width="10" height="13" rx="2" fill="#f2c14e" stroke="#5b2f0b" stroke-width="2.5"/><path d="M52 4l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#fff6b0"/></symbol>
+<symbol id="ico-slime" viewBox="0 0 64 64"><path d="M8 50c0-18 10-34 24-34s24 16 24 34c0 4-4 6-8 6H16c-4 0-8-2-8-6z" fill="#7bd389" stroke="#2f7a3e" stroke-width="3"/><ellipse cx="24" cy="36" rx="4.5" ry="5.5" fill="#fff"/><ellipse cx="40" cy="36" rx="4.5" ry="5.5" fill="#fff"/><circle cx="25" cy="37" r="2.4" fill="#1d3b22"/><circle cx="41" cy="37" r="2.4" fill="#1d3b22"/><path d="M26 46q6 4 12 0" stroke="#1d3b22" stroke-width="2.5" fill="none" stroke-linecap="round"/><ellipse cx="21" cy="26" rx="5" ry="3" fill="#fff" opacity=".55"/></symbol>
+<symbol id="ico-bomb" viewBox="0 0 64 64"><circle cx="28" cy="38" r="18" fill="#2b2d42" stroke="#111" stroke-width="3"/><rect x="34" y="14" width="10" height="9" rx="2" transform="rotate(35 39 18)" fill="#5c5f73" stroke="#111" stroke-width="2.5"/><path d="M43 14q4-8 10-6" stroke="#8a6a3a" stroke-width="3" fill="none"/><path d="M55 3l2 4.5 4.5 1.5-4.5 2-1.5 4.5-2-4.5-4.5-1.5 4.5-2z" fill="#ffb703"/><circle cx="21" cy="31" r="5" fill="#fff" opacity=".28"/></symbol>
+<symbol id="ico-goblin" viewBox="0 0 64 64"><path d="M15 24L8 5l15 11M49 24l7-19-15 11" fill="#f4e3c1" stroke="#5a3d1e" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="37" r="22" fill="#e05a47" stroke="#7a1f14" stroke-width="3"/><ellipse cx="23" cy="33" rx="5" ry="6" fill="#fff"/><ellipse cx="41" cy="33" rx="5" ry="6" fill="#fff"/><circle cx="24" cy="34" r="2.6" fill="#222"/><circle cx="40" cy="34" r="2.6" fill="#222"/><path d="M21 46q11 8 22 0z" fill="#fff" stroke="#7a1f14" stroke-width="2.5" stroke-linejoin="round"/></symbol>
+<symbol id="ico-portal" viewBox="0 0 64 64"><circle cx="32" cy="32" r="25" fill="#4d7cfe" stroke="#1b3a8a" stroke-width="3"/><path d="M32 32m-3 0a3 3 0 1 1 6 0a7 7 0 1 1-14 0a11 11 0 1 1 22 0a15 15 0 1 1-30 0a19 19 0 0 1 2-8" fill="none" stroke="#dcebff" stroke-width="3.5" stroke-linecap="round"/></symbol>
+<symbol id="ico-fairy" viewBox="0 0 64 64"><ellipse cx="20" cy="27" rx="12" ry="8" transform="rotate(-30 20 27)" fill="#ffd1ec" stroke="#b0417c" stroke-width="2.5"/><ellipse cx="44" cy="27" rx="12" ry="8" transform="rotate(30 44 27)" fill="#ffd1ec" stroke="#b0417c" stroke-width="2.5"/><path d="M26 28h12l4 22H22z" fill="#ff7eb6" stroke="#b0417c" stroke-width="2.5" stroke-linejoin="round"/><circle cx="32" cy="20" r="7" fill="#ffe0bd" stroke="#8a4b2a" stroke-width="2.5"/><path d="M46 46l9-13" stroke="#8a6a3a" stroke-width="2.5"/><path d="M56 25l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z" fill="#ffd166"/></symbol>
+<symbol id="ico-crown" viewBox="0 0 64 64"><path d="M8 46l4-26 12 12 8-18 8 18 12-12 4 26z" fill="#ffd166" stroke="#9a6a00" stroke-width="3" stroke-linejoin="round"/><rect x="8" y="46" width="48" height="8" rx="2" fill="#f4a261" stroke="#9a6a00" stroke-width="3"/><circle cx="32" cy="38" r="4" fill="#e63946"/><circle cx="18" cy="40" r="3" fill="#4d7cfe"/><circle cx="46" cy="40" r="3" fill="#2a9d8f"/></symbol>
+<symbol id="ico-key" viewBox="0 0 64 64"><circle cx="20" cy="24" r="12" fill="none" stroke="#9a6a00" stroke-width="10"/><circle cx="20" cy="24" r="12" fill="none" stroke="#f2c14e" stroke-width="6"/><path d="M29 33l22 22M45 49l6-6M39 43l5-5" stroke="#9a6a00" stroke-width="10" stroke-linecap="round"/><path d="M29 33l22 22M45 49l6-6M39 43l5-5" stroke="#f2c14e" stroke-width="6" stroke-linecap="round"/></symbol>
+<symbol id="ico-check" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="#3aa76d" stroke="#1d5e3b" stroke-width="3"/><path d="M19 33l9 9 17-19" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="ico-cross" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="#e5484d" stroke="#7a1d24" stroke-width="3"/><path d="M22 22l20 20M42 22L22 42" stroke="#fff" stroke-width="7" stroke-linecap="round"/></symbol>
+<symbol id="ico-hourglass" viewBox="0 0 64 64"><path d="M16 6h32M16 58h32" stroke="#5b3a1e" stroke-width="5" stroke-linecap="round"/><path d="M20 8c0 14 24 14 24 24S20 42 20 56h24c0-14-24-14-24-24S44 22 44 8z" fill="#f6e7c4" stroke="#5b3a1e" stroke-width="3"/><path d="M25 51q7-9 14 0z" fill="#e9b44c"/></symbol>
+<symbol id="ico-boom" viewBox="0 0 64 64"><path d="M32 4l6 14 14-6-6 14 14 6-14 6 6 14-14-6-6 14-6-14-14 6 6-14-14-6 14-6-6-14 14 6z" fill="#ff9f1c" stroke="#b5400f" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="32" r="9" fill="#ffe66d"/></symbol>
+<symbol id="ico-ghost" viewBox="0 0 64 64"><path d="M14 54V28a18 18 0 0 1 36 0v26l-6-5-6 5-6-5-6 5-6-5z" fill="#f1f1f7" stroke="#6b6b85" stroke-width="3" stroke-linejoin="round"/><circle cx="26" cy="28" r="3.5" fill="#333"/><circle cx="38" cy="28" r="3.5" fill="#333"/></symbol>
+<symbol id="ico-back" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="#4d7cfe" stroke="#1b3a8a" stroke-width="3"/><path d="M36 20L24 32l12 12" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="ico-retry" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="#2a9d8f" stroke="#145c54" stroke-width="3"/><path d="M44 32a12 12 0 1 1-4-9" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M42 13v11H31" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="ico-book" viewBox="0 0 64 64"><path d="M8 14q12-6 24 2v38q-12-8-24-2z" fill="#4d7cfe" stroke="#1b3a8a" stroke-width="3" stroke-linejoin="round"/><path d="M56 14q-12-6-24 2v38q12-8 24-2z" fill="#6c9bff" stroke="#1b3a8a" stroke-width="3" stroke-linejoin="round"/></symbol>
+<symbol id="ico-warn" viewBox="0 0 64 64"><path d="M32 6l28 50H4z" fill="#ffd166" stroke="#9a6a00" stroke-width="3" stroke-linejoin="round"/><path d="M32 24v16" stroke="#3a2a00" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="48" r="3.5" fill="#3a2a00"/></symbol>
+<symbol id="ico-star" viewBox="0 0 64 64"><path d="M32 4l8 18 20 2-15 13 5 20-18-11-18 11 5-20L4 24l20-2z" fill="#ffd166" stroke="#9a6a00" stroke-width="3" stroke-linejoin="round"/></symbol>
+<symbol id="ico-gear" viewBox="0 0 64 64"><circle cx="32" cy="32" r="20" fill="none" stroke="currentColor" stroke-width="9" stroke-dasharray="8 7.7"/><circle cx="32" cy="32" r="15" fill="none" stroke="currentColor" stroke-width="6"/></symbol>
+<symbol id="ico-dice" viewBox="0 0 64 64"><rect x="8" y="8" width="48" height="48" rx="11" fill="#fff" stroke="currentColor" stroke-width="4"/><circle cx="22" cy="22" r="5" fill="currentColor"/><circle cx="32" cy="32" r="5" fill="currentColor"/><circle cx="42" cy="42" r="5" fill="currentColor"/></symbol>
+</defs></svg>
+<nav class="mode-tabs" aria-label="활동 선택">
+ <button type="button" id="mode-tab-creator" class="mode-tab tab-create" onclick="switchTab('creator')"><span class="mode-step">1</span><span class="mode-text"><b>문제 만들기</b><small>먼저 퀴즈를 출제해요</small></span></button>
+ <button type="button" id="mode-tab-game" class="mode-tab tab-game is-active" onclick="switchTab('game')"><span class="mode-step">2</span><span class="mode-text"><b>보드게임</b><small>팀 대항 탐험</small></span></button>
+ <button type="button" id="mode-tab-practice" class="mode-tab tab-practice" onclick="switchTab('practice')"><span class="mode-step">3</span><span class="mode-text"><b>문제 풀기</b><small>혼자 차근차근 복습</small></span></button>
+ <button type="button" id="mode-tab-rank" class="mode-tab tab-rank" onclick="switchTab('rank')"><span class="mode-step">4</span><span class="mode-text"><b>랭킹</b><small>오답 TOP 3 · 순위</small></span></button>
+</nav>
+<header id="app-header" class="bg-pink-200/90 backdrop-blur border-b-4 border-pink-400 p-4 sticky top-0 z-30 shadow-sm">
  <div class="max-w-6xl mx-auto flex flex-wrap justify-between items-center gap-4">
-  <div class="flex items-center gap-3"><span class="text-3xl animate-bounce">🎀</span><div>
+  <div class="flex items-center gap-3"><svg class="brand-mark-svg" aria-hidden="true"><use href="#ico-chest"/></svg><div>
    <h1 class="text-xl md:text-2xl font-bold text-pink-900 tracking-wider">중1 국어 문법 탐험대 <span id="cloud-sync-status" class="text-xs bg-amber-100 text-amber-900 px-2 py-1 rounded-full border border-amber-300">☁️ 로컬 저장 모드</span></h1>
-   <p class="text-xs text-pink-700">단어 · 형태소 · 어근과 접사 · 단어의 짜임 파스텔 보드게임</p>
+   <p class="text-xs text-pink-700">단어 · 형태소 · 어근과 접사 · 단어의 짜임 보드게임 · 퀴즈 출제와 관리</p>
   </div></div>
   <nav class="flex gap-2">
-   <button onclick="switchTab('game')" id="tab-game-btn" class="pixel-btn bg-amber-200 px-4 py-2 text-sm font-bold rounded-lg">🎮 보드게임 실행</button>
+   <button onclick="switchTab('game')" id="tab-game-btn" class="is-active pixel-btn bg-amber-200 px-4 py-2 text-sm font-bold rounded-lg">🎮 보드게임 실행</button>
    <button onclick="switchTab('creator')" id="tab-creator-btn" class="pixel-btn bg-emerald-200 px-4 py-2 text-sm font-bold rounded-lg">✍️ 퀴즈 출제/관리</button>
   </nav>
  </div>
@@ -50,7 +535,8 @@ body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,trans
    <form id="quiz-form" class="space-y-3 text-sm">
     <label class="block text-xs font-bold">작성자 이름<input id="quiz-author" required maxlength="40" class="mt-1 w-full bg-pink-50 border-2 border-pink-200 rounded-lg p-2" placeholder="1학년 0반 000"></label>
     <label class="block text-xs font-bold">문법 주제<select id="quiz-category" class="mt-1 w-full bg-pink-50 border-2 border-pink-200 rounded-lg p-2"><option>단어와 형태소</option><option>어근과 접사</option><option>단어의 종류</option><option>새말의 형성</option><option>기타</option></select></label>
-    <label class="block text-xs font-bold">문제 난이도<select id="quiz-difficulty" required class="mt-1 w-full bg-pink-50 border-2 border-pink-200 rounded-lg p-2"><option value="하">하 · 20초</option><option value="중" selected>중 · 30초</option><option value="상">상 · 40초</option></select></label>
+    <div class="grid grid-cols-2 gap-3"><label class="block text-xs font-bold">문제 난이도<select id="quiz-difficulty" required class="mt-1 w-full bg-pink-50 border-2 border-pink-200 rounded-lg p-2"><option value="상">상</option><option value="중" selected>중</option><option value="하">하</option></select></label><label class="block text-xs font-bold">시간 제한<select id="quiz-time-limit" required class="mt-1 w-full bg-pink-50 border-2 border-pink-200 rounded-lg p-2"><option value="20">20초</option><option value="30" selected>30초</option><option value="40">40초</option><option value="60">1분</option><option value="90">1분 30초</option><option value="120">2분</option></select></label></div>
+    <p class="text-[11px] text-slate-500 -mt-1">시간 제한은 보드게임에서 이 문제를 풀 때 적용돼요.</p>
     <label class="block text-xs font-bold">문제 지문<textarea id="quiz-question" required rows="3" class="mt-1 w-full bg-pink-50 border-2 border-pink-200 rounded-lg p-2" placeholder="문제를 입력하세요."></textarea></label>
     <div class="space-y-2"><label class="text-xs font-bold" for="quiz-option-count">선택지 유형</label><select id="quiz-option-count" onchange="updateQuizOptionInputs()" class="w-full border-2 border-pink-200 rounded-lg p-2 bg-white"><option value="4">4개 선택지 (객관식)</option><option value="2">2개 선택지 (OX 문제)</option></select>
      <input id="opt-0" required placeholder="1번 보기" class="w-full border border-pink-200 rounded p-2 text-xs">
@@ -65,7 +551,7 @@ body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,trans
   </div>
   <div class="lg:col-span-7 space-y-4">
    <div class="pixel-box bg-pink-100 border-pink-300 p-4 rounded-xl space-y-3">
-    <h3 class="font-bold text-pink-900">🗂️ 퀴즈 관리 메뉴</h3>
+    <h3 class="font-bold text-pink-900">🗂️ 퀴즈 관리 메뉴<span class="teacher-tag">교사용</span></h3>
     <div id="quiz-status-panel" class="space-y-2">
      <h4 class="font-bold text-violet-900 text-sm">📊 퀴즈 현황</h4>
      <div class="flex flex-wrap gap-2">
@@ -87,6 +573,12 @@ body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,trans
       <button onclick="openFirebaseStorageReport()" class="pixel-btn bg-indigo-200 px-3 py-2 rounded text-xs">☁️ Firebase 용량 확인</button>
       <button onclick="openImportModal()" class="pixel-btn bg-purple-200 px-3 py-2 rounded text-xs">📥 학급 퀴즈 붙여넣기</button>
       <button onclick="resetQuizzesToDefault()" class="pixel-btn bg-rose-200 px-3 py-2 rounded text-xs">🔄 기본 리셋</button>
+     </div>
+     <div class="reveal-box">
+      <div class="reveal-text"><h4 class="font-bold text-amber-900">📊 오답 분석 공개 <small>(모든 기기 함께)</small></h4>
+       <p id="reveal-status" class="text-xs">공용 서버 연결을 기다리는 중…</p>
+       <p class="text-[11px] text-slate-600">켜면 학생 화면의 ④ 랭킹 탭에 '많이 틀린 문제 TOP 3'와 '가장 많이 고른 오답'이 열려요. 정답은 보이지 않아요. 수업이 끝나면 꼭 다시 꺼 주세요.</p></div>
+      <button type="button" id="reveal-toggle-btn" onclick="toggleWrongAnalysisReveal()" class="pixel-btn bg-slate-200 px-4 py-2 rounded-lg text-sm font-bold" disabled>확인 중…</button>
      </div>
      <div class="border-t-2 border-amber-200 pt-3 mt-3 space-y-3 text-sm text-left">
       <h4 class="font-bold text-amber-900">🏆 보물 상자 최종 미션 설정</h4>
@@ -121,11 +613,63 @@ body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,trans
    </div>
   </div>
  </div>
+ <div id="my-quiz-report" class="pixel-box p-5 my-quiz-report"></div>
 </section>
 
+<section id="practice-tab" class="hidden space-y-6">
+ <div id="practice-home" class="space-y-6">
+  <div class="pixel-box p-6 practice-hero">
+   <h2 class="setup-title">문제만 풀기</h2>
+   <p class="text-sm text-slate-600 mt-1">게임 없이 한 문제씩 풀고, 바로 정답과 해설을 확인해요. 문제마다 시간 제한은 없지만, 랭킹에는 문제를 푸는 데 걸린 시간이 함께 기록돼요.</p>
+   <div class="practice-setup">
+    <label>닉네임<input id="practice-nickname" maxlength="12" autocomplete="off" placeholder="랭킹에 표시될 이름"></label><label>문법 영역<select id="practice-category"><option value="all">전체 영역</option><option value="단어와 형태소">단어와 형태소</option><option value="어근과 접사">어근과 접사</option><option value="단어의 종류">단어의 종류</option><option value="새말의 형성">새말의 형성</option><option value="기타">기타</option></select></label>
+    <label>문제 수<select id="practice-count"><option value="5">5문제</option><option value="10" selected>10문제</option><option value="20">20문제</option><option value="all">전체 문항</option></select></label>
+    <button type="button" class="pixel-btn bg-rose-400 practice-start" onclick="startPractice()">풀기 시작</button>
+   </div>
+   <p id="practice-pool-info" class="text-xs text-slate-500 mt-2"></p>
+  </div>
+  </div>
+ <div id="practice-session" class="hidden pixel-box p-6 practice-session"></div>
+</section>
+<section id="rank-tab" class="hidden space-y-6">
+ <div id="top3-card" class="pixel-box p-6 top3-card"></div>
+ <div class="pixel-box p-6 rank-card">
+  <div class="top3-head"><div><h3 class="mats-title">문제 풀기 랭킹</h3><p class="text-sm text-slate-600 mt-1">③ 문제 풀기에서 '전체 영역'으로 10문제·20문제·전체 문항을 풀면 기록돼요. 맞힌 문제 수가 같으면 더 빨리 푼 사람이 위예요. 같은 닉네임은 가장 좋은 기록 하나만 보여요.</p></div></div>
+  <div id="rank-board" class="rank-board"></div>
+  <p id="rank-source" class="text-xs text-slate-500 mt-3"></p>
+ </div>
+ <div class="pixel-box p-4 rank-admin"><span class="font-bold text-sm">기록 초기화<span class="teacher-tag">교사용</span></span><div id="rank-admin-locked"><button type="button" class="pixel-btn bg-amber-200 px-4 py-2 rounded-lg text-sm font-bold" onclick="openRankReset('unlock')">🔒 비밀번호 입력</button></div><div id="rank-admin-buttons" class="hidden flex flex-wrap items-center gap-2"><button type="button" class="pixel-btn bg-rose-200 px-4 py-2 rounded-lg text-sm font-bold" onclick="runRankReset('top3')">많이 틀린 문제 TOP 3 초기화</button><button type="button" class="pixel-btn bg-rose-200 px-4 py-2 rounded-lg text-sm font-bold" onclick="runRankReset('ranking')">랭킹 초기화</button><button type="button" class="text-xs underline text-slate-600" onclick="setRankAdminOpen(false)">잠그기</button></div></div>
+</section>
 <section id="game-tab" class="space-y-6">
  <div id="game-setup-panel" class="pixel-box bg-white border-pink-300 p-6 rounded-2xl text-center max-w-xl mx-auto space-y-6 my-8">
-  <div><h2 class="text-2xl font-bold text-pink-900">🎲 보드게임 탐험대 설정</h2><p class="text-sm text-slate-600 mt-2">문법 퀴즈를 풀고 보물 상자의 최종 미션에 도전하세요!</p></div>
+  <div class="box-lid">
+   <svg class="lid-art" viewBox="0 0 720 230" aria-hidden="true">
+    <rect width="720" height="230" fill="#bfe8f7"/>
+    <g fill="#fff"><circle cx="90" cy="52" r="18"/><circle cx="112" cy="44" r="24"/><circle cx="138" cy="54" r="16"/><rect x="72" y="52" width="80" height="18" rx="9"/><circle cx="420" cy="40" r="14"/><circle cx="438" cy="34" r="19"/><circle cx="458" cy="42" r="13"/><rect x="406" y="40" width="64" height="14" rx="7"/></g>
+    <circle cx="610" cy="50" r="28" fill="#ffd166" stroke="#2d6a57" stroke-width="3"/>
+    <path d="M0 150 Q 120 110 240 140 T 480 132 T 720 140 V230 H0Z" fill="#c4ebd7" stroke="#2d6a57" stroke-width="3"/>
+    <path d="M0 182 Q 160 158 330 176 T 720 170 V230 H0Z" fill="#d8f2e6"/>
+    <path d="M520 230 Q 560 160 720 150 V230Z" fill="#9fdcf5" stroke="#2d6a57" stroke-width="3"/>
+    <ellipse cx="640" cy="190" rx="66" ry="22" fill="#ffe7a3" stroke="#2d6a57" stroke-width="3"/>
+    <path d="M672 186q-4-34 6-56" stroke="#a5714a" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <path d="M678 130q-24-8-34 8q18-4 34-8zm0 0q24-12 36 4q-20-2-36-4zm0 0q-8-22 8-30q-2 18-8 30z" fill="#5fc27a" stroke="#2d6a57" stroke-width="2" stroke-linejoin="round"/>
+    <g transform="translate(624 182)"><rect x="-20" y="-3" width="40" height="21" rx="3" fill="#e09a4f" stroke="#2d6a57" stroke-width="2.4"/><path d="M-20 -2 Q -20 -19 0 -19 Q 20 -19 20 -2Z" fill="#f2b56b" stroke="#2d6a57" stroke-width="2.4"/><rect x="-4.5" y="-6" width="9" height="10" rx="2" fill="#ffe27a" stroke="#2d6a57" stroke-width="1.6"/><path d="M0 -19 q -12 -10 -12 0 q 6 5 12 0 q 12 -10 12 0 q -6 5 -12 0" fill="#ff7b7b" stroke="#2d6a57" stroke-width="1.6"/></g>
+    <path d="M30 208 C 140 176 240 214 340 192 S 480 168 560 184" stroke="#fff" stroke-width="16" stroke-linecap="round" fill="none"/>
+    <path d="M30 208 C 140 176 240 214 340 192 S 480 168 560 184" stroke="#2d6a57" stroke-width="2.5" stroke-dasharray="3 14" stroke-linecap="round" fill="none"/>
+    <g transform="translate(300 118)"><path d="M-22 16 Q -23 -19 0 -20 Q 23 -19 22 16 Q 0 21 -22 16Z" fill="#7ad08a" stroke="#2d6a57" stroke-width="2.6"/><ellipse cx="-9" cy="-10" rx="4.5" ry="2.5" fill="#fff" opacity=".65"/><circle cx="-7" cy="2" r="2.6" fill="#1f3a2e"/><circle cx="7" cy="2" r="2.6" fill="#1f3a2e"/><ellipse cx="-12" cy="6.5" rx="3" ry="1.8" fill="#ff9fb8"/><ellipse cx="12" cy="6.5" rx="3" ry="1.8" fill="#ff9fb8"/><path d="M-3 6 q 3 3 6 0" fill="none" stroke="#1f3a2e" stroke-width="1.8" stroke-linecap="round"/></g>
+    <g transform="translate(220 100)"><path d="M-14 -9 L -11 -25 L -3 -14Z M14 -9 L 11 -25 L 3 -14Z" fill="#ffe08a" stroke="#2d6a57" stroke-width="2.2"/><circle r="18" fill="#b089e6" stroke="#2d6a57" stroke-width="2.6"/><circle cx="-6" cy="1" r="2.4" fill="#1f3a2e"/><circle cx="6" cy="1" r="2.4" fill="#1f3a2e"/><ellipse cx="-10" cy="5" rx="2.6" ry="1.6" fill="#ff9fb8"/><ellipse cx="10" cy="5" rx="2.6" ry="1.6" fill="#ff9fb8"/><path d="M-3 5 q 3 3 6 0" fill="none" stroke="#1f3a2e" stroke-width="1.8" stroke-linecap="round"/></g>
+    <g transform="translate(380 96)"><circle r="18" fill="#6cc4f0" stroke="#2d6a57" stroke-width="2.6"/><circle r="12" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M-6 0 a 6 6 0 1 1 6 6" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></g>
+    <g transform="translate(70 170)"><svg x="-20" y="-50" width="40" height="52" viewBox="0 0 40 52"><path d="M20 15 q -1 -6 -6 -8 q 1 6 6 8 q 1 -7 7 -9 q -1 7 -7 9" fill="#6fcf7f" stroke="#2d6a57" stroke-width="1.4"/><ellipse cx="20" cy="32" rx="16" ry="15.5" fill="#e11d48" stroke="#fff" stroke-width="3"/><ellipse cx="14.5" cy="32" rx="2.6" ry="3.2" fill="#fff"/><ellipse cx="25.5" cy="32" rx="2.6" ry="3.2" fill="#fff"/><circle cx="15" cy="32.8" r="1.5" fill="#1f2a2e"/><circle cx="26" cy="32.8" r="1.5" fill="#1f2a2e"/><path d="M18 38 q 2 2 4 0" fill="none" stroke="#1f2a2e" stroke-width="1.4" stroke-linecap="round"/></svg></g>
+    <g transform="translate(150 186)"><svg x="-20" y="-50" width="40" height="52" viewBox="0 0 40 52"><path d="M20 15 q -1 -6 -6 -8 q 1 6 6 8 q 1 -7 7 -9 q -1 7 -7 9" fill="#6fcf7f" stroke="#2d6a57" stroke-width="1.4"/><ellipse cx="20" cy="32" rx="16" ry="15.5" fill="#2563eb" stroke="#fff" stroke-width="3"/><ellipse cx="14.5" cy="32" rx="2.6" ry="3.2" fill="#fff"/><ellipse cx="25.5" cy="32" rx="2.6" ry="3.2" fill="#fff"/><circle cx="15" cy="32.8" r="1.5" fill="#1f2a2e"/><circle cx="26" cy="32.8" r="1.5" fill="#1f2a2e"/><path d="M18 38 q 2 2 4 0" fill="none" stroke="#1f2a2e" stroke-width="1.4" stroke-linecap="round"/></svg></g>
+    <g transform="translate(440 184)"><svg x="-20" y="-50" width="40" height="52" viewBox="0 0 40 52"><path d="M20 15 q -1 -6 -6 -8 q 1 6 6 8 q 1 -7 7 -9 q -1 7 -7 9" fill="#6fcf7f" stroke="#2d6a57" stroke-width="1.4"/><ellipse cx="20" cy="32" rx="16" ry="15.5" fill="#059669" stroke="#fff" stroke-width="3"/><ellipse cx="14.5" cy="32" rx="2.6" ry="3.2" fill="#fff"/><ellipse cx="25.5" cy="32" rx="2.6" ry="3.2" fill="#fff"/><circle cx="15" cy="32.8" r="1.5" fill="#1f2a2e"/><circle cx="26" cy="32.8" r="1.5" fill="#1f2a2e"/><path d="M18 38 q 2 2 4 0" fill="none" stroke="#1f2a2e" stroke-width="1.4" stroke-linecap="round"/></svg></g>
+    <g transform="translate(520 176)"><svg x="-20" y="-50" width="40" height="52" viewBox="0 0 40 52"><path d="M20 15 q -1 -6 -6 -8 q 1 6 6 8 q 1 -7 7 -9 q -1 7 -7 9" fill="#6fcf7f" stroke="#2d6a57" stroke-width="1.4"/><ellipse cx="20" cy="32" rx="16" ry="15.5" fill="#d97706" stroke="#fff" stroke-width="3"/><ellipse cx="14.5" cy="32" rx="2.6" ry="3.2" fill="#fff"/><ellipse cx="25.5" cy="32" rx="2.6" ry="3.2" fill="#fff"/><circle cx="15" cy="32.8" r="1.5" fill="#1f2a2e"/><circle cx="26" cy="32.8" r="1.5" fill="#1f2a2e"/><path d="M18 38 q 2 2 4 0" fill="none" stroke="#1f2a2e" stroke-width="1.4" stroke-linecap="round"/></svg></g>
+    <g fill="#ffd166" stroke="#d9a22a" stroke-width="1.4"><path d="M250 50 l3 6 7 1 -5 5 1 7 -6 -3 -6 3 1 -7 -5 -5 7 -1z"/><path d="M540 98 l3 6 7 1 -5 5 1 7 -6 -3 -6 3 1 -7 -5 -5 7 -1z"/></g>
+   </svg>
+   <div class="lid-title">문법 탐험대</div>
+   <div class="lid-sub">단어 · 형태소 · 어근과 접사 · 단어의 짜임</div>
+   <div class="lid-badges"><span>2–4팀</span><span>20–30분</span><span>중학교 1학년 국어</span></div>
+  </div>
+  <div><h2 class="setup-title">게임 준비</h2><p class="text-sm text-slate-600 mt-1">문법 퀴즈를 풀며 길을 따라가고, 보물섬의 최종 미션에 도전하세요!</p></div>
   <div class="space-y-3 bg-pink-50 p-4 rounded-xl border-2 border-pink-200">
    <label class="block text-sm font-bold text-pink-900">플레이어(팀) 수 선택</label>
    <div class="flex justify-center gap-3 flex-wrap">
@@ -151,31 +695,32 @@ body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,trans
    <div><b class="text-emerald-900">💾 이어 할 게임이 저장되어 있습니다.</b><p id="resume-game-summary" class="text-xs text-emerald-800 mt-1">진행 중이던 게임을 이어 할 수 있습니다.</p></div>
    <div class="grid grid-cols-2 gap-2"><button type="button" onclick="resumeSavedGame()" class="pixel-btn bg-emerald-300 py-3 rounded-lg font-bold">▶ 이어하기</button><button type="button" onclick="discardSavedGame()" class="pixel-btn bg-slate-200 py-3 rounded-lg">새 게임 시작</button></div>
   </div>
-  <button onclick="startBoardGame()" class="w-full pixel-btn bg-amber-300 py-4 text-lg font-bold rounded-xl">🚀 국어 문법 보드게임 시작!</button>
+  <div id="pending-review-card" class="pending-review-card hidden" role="status"></div>
+  <button id="start-game-btn" onclick="startBoardGame()" class="w-full pixel-btn bg-amber-300 py-4 text-lg font-bold rounded-xl start-btn">게임판 펼치기 · 시작!</button>
  </div>
 
  <div id="game-play-panel" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
   <aside class="lg:col-span-4 space-y-4">
-   <div class="pixel-box bg-amber-50 border-amber-300 p-4 rounded-2xl text-center space-y-3">
-    <span class="text-xs bg-amber-300 text-amber-900 px-3 py-1 rounded-full font-bold">CURRENT TURN</span>
-    <div class="flex items-center justify-center gap-3 py-2"><span id="turn-avatar" class="text-4xl">🐰</span><div class="text-left"><div id="turn-name" class="text-lg font-bold text-pink-900"></div><div id="turn-pos" class="text-xs text-slate-600"></div></div></div>
-    <div class="pt-3 border-t border-amber-200 flex flex-col items-center gap-3">
-     <div id="dice-visual" class="w-20 h-20 bg-pink-100 border-4 border-pink-400 rounded-2xl flex items-center justify-center text-4xl cursor-pointer" onclick="rollDice()">🎲</div>
-     <button id="roll-btn" onclick="rollDice()" class="w-full pixel-btn bg-rose-400 text-white py-3 text-base font-bold rounded-xl">🎲 주사위 굴리기!</button>
+   <div id="turn-card" class="pixel-box p-4 text-center space-y-3">
+    <span class="turn-chip">지금 차례</span>
+    <div class="flex items-center justify-center gap-3 py-1"><span id="turn-avatar"></span><div class="text-left"><div id="turn-name"></div><div id="turn-pos" class="text-xs text-slate-600 mt-1"></div></div></div>
+    <div class="flex flex-col items-center gap-3">
+     <div id="dice-visual" class="dice-tray" onclick="rollDice()" title="주사위 굴리기"><div class="dice-hop"><div id="dice-cube" class="dice-cube"></div></div></div>
+     <button id="roll-btn" onclick="rollDice()" class="w-full pixel-btn bg-rose-400 font-bold"><svg class="btn-ico" aria-hidden="true"><use href="#ico-dice"/></svg>주사위 굴리기</button>
     </div>
    </div>
-   <div class="pixel-box bg-white border-pink-300 p-4 rounded-2xl space-y-3"><h3 class="font-bold border-b border-pink-200 pb-2 flex justify-between"><span>📊 탐험대 전황</span><span id="active-quiz-info" class="text-xs text-emerald-600"></span></h3><div id="scoreboard" class="space-y-2"></div></div>
-   <button type="button" id="restart-game-btn" class="w-full pixel-btn bg-slate-200 py-2 rounded-lg text-sm">🔄 게임 다시 시작</button>
+   <div class="pixel-box p-4 space-y-3"><h3 class="mats-title">탐험대 말판</h3><div id="scoreboard"></div></div>
+   <div class="deck-area" title="문제 카드 더미"><div class="deck" aria-hidden="true"><span></span><span></span><span></span></div><div><b>문제 카드</b><span id="active-quiz-info"></span></div></div>
+   <button type="button" id="restart-game-btn" class="w-full pixel-btn bg-slate-200 py-2 rounded-lg text-sm">게임 다시 시작</button>
   </aside>
-  <div class="lg:col-span-8 pixel-box bg-white border-pink-300 p-4 rounded-2xl">
-   <div class="flex flex-wrap justify-between items-center gap-2 mb-3"><h3 class="font-bold text-pink-900">🗺️ 문법 탐험 맵 (총 31칸)</h3><div class="text-xs flex gap-2 flex-wrap"><span>📜 퀴즈</span><span>⚠️ 함정</span></div></div>
-   <div id="board-grid" class="grid grid-cols-5 md:grid-cols-6 gap-2"></div>
-   <div class="mt-4 p-3 bg-purple-50 border-2 border-purple-200 rounded-xl"><h4 class="font-bold text-purple-900 text-sm mb-2">⚠️ 함정 도감</h4><div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-    <div class="bg-white rounded p-2">💣 <b>시간 폭탄</b><p>10초 안에 정답, 오답·시간 초과 시 원래 자리</p></div>
-    <div class="bg-white rounded p-2">🟢 <b>슬라임</b><p>다음 차례 4 이상 탈출</p></div>
-    <div class="bg-white rounded p-2">👹 <b>도깨비 소굴</b><p>문제마다 15초 · 오답/시간 초과 시 탈락</p></div>
-    <div class="bg-white rounded p-2">🌀 <b>차원 포털</b><p>무작위 위치 이동</p></div>
-    <div class="bg-white rounded p-2">🧚 <b>도둑 요정</b><p>퀴즈 정답 후 원하는 상대와 말 위치 교환 선택</p></div>
+  <div class="board-col">
+   <div id="board-grid"></div>
+   <div class="ref-card"><div class="ref-title">규칙 요약 카드 · 함정 칸</div><div class="ref-grid">
+    <div class="ref-item"><svg aria-hidden="true"><use href="#ico-bomb"/></svg><div><b>시간 폭탄</b><p>10초 안에 정답, 오답·시간 초과 시 원래 자리</p></div></div>
+    <div class="ref-item"><svg aria-hidden="true"><use href="#ico-slime"/></svg><div><b>슬라임</b><p>다음 차례 4 이상 탈출</p></div></div>
+    <div class="ref-item"><svg aria-hidden="true"><use href="#ico-goblin"/></svg><div><b>도깨비 소굴</b><p>문제마다 15초 · 오답/시간 초과 시 탈락</p></div></div>
+    <div class="ref-item"><svg aria-hidden="true"><use href="#ico-portal"/></svg><div><b>차원 포털</b><p>무작위 위치 이동</p></div></div>
+    <div class="ref-item"><svg aria-hidden="true"><use href="#ico-fairy"/></svg><div><b>도둑 요정</b><p>퀴즈 정답 후 원하는 상대와 말 위치 교환 선택</p></div></div>
    </div></div>
   </div>
  </div>
@@ -185,7 +730,7 @@ body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,trans
 <!-- 공통 퀴즈 모달 -->
 <div id="quiz-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
  <div class="modal-card pixel-box bg-white max-w-lg w-full p-6 rounded-2xl space-y-4 border-pink-400">
-  <div class="flex justify-between gap-2 border-b-2 border-pink-200 pb-3"><span id="modal-category" class="text-xs bg-purple-100 text-purple-800 px-2 py-1 rounded-full font-bold"></span><span id="modal-author" class="text-xs text-pink-700"></span></div>
+  <div class="card-band"><svg aria-hidden="true"><use id="card-band-use" href="#ico-scroll"/></svg><span id="modal-category"></span><span id="modal-author"></span></div>
   <div id="trap-timer" class="hidden text-center text-3xl font-bold text-rose-600 bg-rose-100 border-2 border-rose-300 rounded-xl p-2">⏱️ 20초</div>
   <button type="button" onclick="reportCurrentQuizError()" class="text-xs text-rose-700 underline">🚩 이 문제의 오류 신고</button>
   <div><h3 id="quiz-heading" class="text-xs text-pink-600 font-bold mb-1">[ 국어 문법 퀴즈 ]</h3><p id="modal-question" class="text-lg font-bold leading-relaxed"></p></div>
@@ -198,7 +743,7 @@ body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,trans
 <div id="result-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[55] hidden items-center justify-center p-4">
  <div class="modal-card pixel-box bg-white max-w-md w-full p-6 rounded-2xl text-center space-y-4 border-purple-400">
   <div id="result-icon" class="text-6xl">⭕</div><h3 id="result-title" class="text-2xl font-bold text-emerald-600"></h3>
-  <div class="bg-purple-50 p-4 rounded-xl text-left border border-purple-200"><b class="text-xs text-purple-900">💡 정답 및 해설</b><p id="result-explanation" class="text-sm mt-2"></p></div>
+  <div class="bg-purple-50 p-4 rounded-xl text-left border border-purple-200"><b class="text-xs text-purple-900">정답 및 해설</b><p id="result-explanation" class="text-sm mt-2"></p></div>
   <p id="result-action-msg" class="text-sm font-bold text-purple-800"></p>
   <button type="button" onclick="reportCurrentQuizError('정답 및 해설 확인 화면')" class="text-xs text-rose-700 underline">🚩 정답 또는 해설에 오류가 있나요? 오류 신고</button>
   <button onclick="closeResultModal()" class="w-full pixel-btn bg-amber-300 py-3 font-bold rounded-xl">다음 팀으로 ➔</button>
@@ -256,7 +801,8 @@ body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,trans
 <div id="quiz-edit-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[69] hidden items-center justify-center p-4">
  <div class="modal-card pixel-box bg-white max-w-lg w-full p-6 rounded-2xl space-y-3 border-sky-400 max-h-[90vh] overflow-y-auto">
   <h3 class="text-lg font-bold text-sky-900">✏️ 퀴즈 수정</h3>
-  <label class="block text-xs font-bold">문제 난이도<select id="edit-quiz-difficulty" class="mt-1 w-full border-2 border-sky-200 rounded-lg p-2"><option value="상">상 · 40초</option><option value="중">중 · 30초</option><option value="하">하 · 20초</option></select><p id="edit-quiz-difficulty-note" class="text-[11px] text-slate-500 mt-1">난이도에 따라 게임 중 제한 시간이 달라집니다.</p></label>
+  <div class="grid grid-cols-2 gap-3"><label class="block text-xs font-bold">문제 난이도<select id="edit-quiz-difficulty" class="mt-1 w-full border-2 border-sky-200 rounded-lg p-2"><option value="상">상</option><option value="중">중</option><option value="하">하</option></select></label><label class="block text-xs font-bold">시간 제한<select id="edit-quiz-time-limit" class="mt-1 w-full border-2 border-sky-200 rounded-lg p-2"><option value="20">20초</option><option value="30">30초</option><option value="40">40초</option><option value="60">1분</option><option value="90">1분 30초</option><option value="120">2분</option></select></label></div>
+  <p id="edit-quiz-difficulty-note" class="text-[11px] text-slate-500">난이도와 시간 제한은 따로 정할 수 있어요.</p>
    <label class="block text-xs font-bold">문법 주제<select id="edit-quiz-category" class="mt-1 w-full border-2 border-sky-200 rounded-lg p-2"><option>단어와 형태소</option><option>어근과 접사</option><option>단어의 종류</option><option>새말의 형성</option><option>기타</option></select></label>
   <label class="block text-xs font-bold">문제 지문<textarea id="edit-quiz-question" rows="3" class="mt-1 w-full border-2 border-sky-200 rounded-lg p-2"></textarea></label>
   <div class="space-y-2"><label class="text-xs font-bold" for="edit-quiz-option-count">선택지 유형</label><select id="edit-quiz-option-count" onchange="updateQuizOptionInputs(true)" class="w-full border-2 border-sky-200 rounded-lg p-2 bg-white"><option value="4">4개 선택지 (객관식)</option><option value="2">2개 선택지 (OX 문제)</option></select><input id="edit-opt-0" class="w-full border border-sky-200 rounded p-2 text-sm" placeholder="1번 보기"><input id="edit-opt-1" class="w-full border border-sky-200 rounded p-2 text-sm" placeholder="2번 보기"><input id="edit-opt-2" class="w-full border border-sky-200 rounded p-2 text-sm" placeholder="3번 보기"><input id="edit-opt-3" class="w-full border border-sky-200 rounded p-2 text-sm" placeholder="4번 보기"></div>
@@ -300,6 +846,15 @@ body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,trans
 </div>
 
 <!-- 설정 비밀번호 확인 모달 -->
+<div id="rank-reset-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[88] hidden items-center justify-center p-4" aria-hidden="true">
+ <form class="modal-card pixel-box bg-white max-w-sm w-full p-6 rounded-2xl space-y-4 border-amber-400" onsubmit="event.preventDefault();confirmRankReset()">
+  <div class="flex justify-between items-center"><h3 id="rank-reset-title" class="text-lg font-bold text-amber-900">초기화</h3><button type="button" onclick="hideModal('rank-reset-modal')" class="pixel-btn bg-slate-200 px-3 py-2 rounded">✕</button></div>
+  <p id="rank-reset-desc" class="text-sm text-slate-600"></p>
+  <label class="block text-xs font-bold">교사용 비밀번호<input id="rank-reset-input" type="password" autocomplete="off" class="mt-1 w-full border-2 border-amber-200 rounded-lg p-3 text-base" placeholder="비밀번호 입력"></label>
+  <p id="rank-reset-error" class="hidden text-xs text-rose-600">비밀번호가 올바르지 않습니다.</p>
+  <div class="flex gap-2"><button type="button" onclick="hideModal('rank-reset-modal')" class="flex-1 pixel-btn bg-slate-200 py-3 rounded-lg">취소</button><button type="submit" class="flex-1 pixel-btn bg-amber-300 py-3 rounded-lg font-bold">확인</button></div>
+ </form>
+</div>
 <div id="settings-password-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[88] hidden items-center justify-center p-4" aria-hidden="true">
  <form class="modal-card pixel-box bg-white max-w-sm w-full p-6 rounded-2xl space-y-4 border-amber-400" onsubmit="event.preventDefault();verifySettingsPassword()">
   <div class="flex justify-between items-center"><h3 class="text-lg font-bold text-amber-900">🔒 설정 접근</h3><button type="button" onclick="hideModal('settings-password-modal')" class="pixel-btn bg-slate-200 px-3 py-2 rounded">✕</button></div>
@@ -335,7 +890,7 @@ body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,trans
 <!-- 보물 상자 최종 미션 모달 -->
 <div id="final-mission-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[72] hidden items-center justify-center p-4">
  <div class="modal-card pixel-box bg-white max-w-xl w-full p-6 rounded-2xl space-y-4 border-amber-400 max-h-[92vh] overflow-y-auto">
-  <div class="text-center"><div class="text-5xl">🗝️</div><h2 class="text-2xl font-bold text-amber-900">보물 수호자의 최종 시험</h2><p id="final-mission-team" class="text-sm font-bold text-pink-800 mt-1"></p><p id="final-mission-progress" class="text-xs text-slate-600 mt-1"></p></div>
+  <div class="text-center"><svg class="icon-big mx-auto" aria-hidden="true"><use href="#ico-key"/></svg><h2 class="text-2xl font-bold text-amber-900">보물 수호자의 최종 시험</h2><p id="final-mission-team" class="text-sm font-bold text-pink-800 mt-1"></p><p id="final-mission-progress" class="text-xs text-slate-600 mt-1"></p></div>
   <div class="bg-amber-50 border-2 border-amber-200 rounded-xl p-4 space-y-3"><p id="final-mission-question" class="font-bold leading-relaxed"></p><div id="final-mission-options" class="grid grid-cols-1 gap-2"></div></div>
   <p id="final-mission-feedback" class="text-sm font-bold text-center" aria-live="polite"></p>
   <button id="final-mission-submit" type="button" onclick="submitFinalMissionAnswer()" disabled class="w-full pixel-btn bg-slate-200 text-slate-400 py-3 rounded-lg font-bold">정답 제출하기</button>
@@ -344,7 +899,7 @@ body{background-color:#fff5f7;background-image:radial-gradient(#fbcfe8 20%,trans
 
 <!-- 승리 모달 -->
 <div id="victory-modal" class="fixed inset-0 bg-slate-900/80 z-[70] hidden items-center justify-center p-4">
- <div class="modal-card pixel-box bg-white max-w-md w-full p-8 rounded-2xl text-center space-y-5 border-amber-400"><div class="text-7xl animate-bounce">👑</div><h2 class="text-3xl font-bold text-amber-800">탐험 성공!</h2><p id="winner-name-display" class="text-xl font-bold"></p><p class="text-xs text-slate-600">축하합니다! 최종 미션을 통과하고 국어 문법 보물 상자의 주인이 되었습니다!</p><button type="button" onclick="openGameStats()" class="w-full pixel-btn bg-purple-200 py-3 font-bold rounded-xl">📊 게임 결과 및 학습 통계</button><button type="button" id="restart-from-victory-btn" class="w-full pixel-btn bg-amber-300 py-3 font-bold rounded-xl">🎮 게임 다시 하기</button></div>
+ <div class="modal-card pixel-box bg-white max-w-md w-full p-8 rounded-2xl text-center space-y-5 border-amber-400"><svg class="victory-crown mx-auto" aria-hidden="true"><use href="#ico-crown"/></svg><h2 class="text-3xl font-bold text-amber-800">탐험 성공!</h2><p id="winner-name-display" class="text-xl font-bold"></p><p class="text-xs text-slate-600">축하합니다! 최종 미션을 통과하고 국어 문법 보물 상자의 주인이 되었습니다!</p><div id="victory-learning" class="victory-learning"></div><button type="button" onclick="openGameStats()" class="w-full pixel-btn bg-purple-200 py-3 font-bold rounded-xl">📊 게임 결과 및 학습 통계</button><button type="button" id="restart-from-victory-btn" class="w-full pixel-btn bg-amber-300 py-3 font-bold rounded-xl">🎮 게임 다시 하기</button></div>
 </div>
 
 <!-- 게임 결과 및 통계 모달 -->
@@ -530,6 +1085,46 @@ window.quizIdentityReady = (async function initFirebaseSync() {
       console.error('오류 신고 실시간 수신 실패:', error);
       if (window.resolveErrorReportsReady) window.resolveErrorReportsReady();
     });
+
+    // 오답 분석 공개 스위치: 교실 게시판(공용 서버)에 한 칸만 두고 모든 기기가 실시간으로 따라갑니다.
+    const revealRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'reveal');
+    window.setWrongAnalysisOpenInCloud = async (open) => {
+      await setDoc(revealRef, { wrongAnalysisOpen: !!open, updatedAt: Date.now(), updatedBy: currentAnonymousUserId }, { merge: true });
+    };
+    onSnapshot(revealRef, (snap) => {
+      const open = !!(snap.exists() && snap.data().wrongAnalysisOpen);
+      if (typeof applyWrongAnalysisReveal === 'function') applyWrongAnalysisReveal(open, true);
+    }, (error) => {
+      console.error('오답 분석 공개 설정 수신 실패:', error);
+      if (typeof applyWrongAnalysisReveal === 'function') applyWrongAnalysisReveal(false, false);
+    });
+
+    // ④ 랭킹: 문제 풀기 기록을 공용 서버에 모아 모든 기기가 같은 순위를 봅니다.
+    const rankingCollection = collection(db, 'artifacts', appId, 'public', 'data', 'practiceRankings');
+    window.addPracticeRankingToCloud = async (rec) => {
+      const id = (crypto.randomUUID ? crypto.randomUUID() : 'rank-' + Date.now() + '-' + Math.random().toString(36).slice(2));
+      await setDoc(doc(rankingCollection, id), { ...rec, uid: currentAnonymousUserId });
+    };
+    window.clearPracticeRankingsInCloud = async () => {
+      const snapshot = await getDocs(rankingCollection);
+      const docs = snapshot.docs;
+      for (let i = 0; i < docs.length; i += 450) {
+        const batch = writeBatch(db);
+        docs.slice(i, i + 450).forEach(item => batch.delete(item.ref));
+        await batch.commit();
+      }
+    };
+    onSnapshot(rankingCollection, (snapshot) => {
+      if (typeof applyPracticeRankings === 'function') applyPracticeRankings(snapshot.docs.map(item => ({ id: item.id, ...item.data() })), true);
+    }, (error) => console.error('랭킹 수신 실패:', error));
+    // 많이 틀린 문제 TOP 3 초기화 기준점 (모든 기기 공통)
+    const top3BaselineRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'top3Baseline');
+    window.setTop3BaselineInCloud = async (stats) => {
+      await setDoc(top3BaselineRef, { stats, resetAt: Date.now(), updatedBy: currentAnonymousUserId });
+    };
+    onSnapshot(top3BaselineRef, (snap) => {
+      if (typeof applyTop3Baseline === 'function') applyTop3Baseline(snap.exists() ? (snap.data().stats || {}) : {});
+    }, (error) => console.error('TOP 3 기준점 수신 실패:', error));
 
     window.getFirebaseStorageReport = async () => {
       const snapshot = await getDocs(quizCollection);
@@ -830,7 +1425,7 @@ function hideModal(id){
  el.setAttribute('aria-hidden','true');
 }
 function showGameNotice(title,message,config={}){
- $('game-notice-title').textContent=title||'게임 안내';
+ $('game-notice-title').textContent=stripLeadingEmoji(title||'게임 안내')||'게임 안내';
  $('game-notice-message').textContent=message||'';
  $('game-notice-icon').textContent=config.icon||'📢';
  $('game-notice-extra').innerHTML=config.extraHtml||'';
@@ -851,10 +1446,186 @@ function closeGameNotice(){
  const action=gameNoticeCancelAction;gameNoticePrimaryAction=null;gameNoticeCancelAction=null;
  hideModal('game-notice-modal');if(action)action();
 }
-function switchTab(tab){$('game-tab').classList.toggle('hidden',tab!=='game');$('creator-tab').classList.toggle('hidden',tab!=='creator');if(tab!=='creator'){lockQuizSettings()}}
+function switchTab(tab){
+ currentTab=tab;document.body.classList.toggle('mode-game',tab==='game');document.body.dataset.tab=tab;window.scrollTo(0,0);
+ ['game','creator','practice','rank'].forEach(t=>{$(t+'-tab').classList.toggle('hidden',t!==tab);const b=$('mode-tab-'+t);if(b){b.classList.toggle('is-active',t===tab);b.setAttribute('aria-current',t===tab?'page':'false')}});
+ const gb=$('tab-game-btn'),cb=$('tab-creator-btn');if(gb)gb.classList.toggle('is-active',tab==='game');if(cb)cb.classList.toggle('is-active',tab==='creator');
+ if(tab!=='creator'){lockQuizSettings()}
+ if(tab!=='rank'&&typeof setRankAdminOpen==='function')setRankAdminOpen(false);
+ if(tab==='practice'&&!practice.active)renderPracticeHome();
+ if(tab==='creator')renderMyQuizReport();
+ if(tab==='game')renderPendingReviewCard();
+ if(tab==='rank')renderRankTab();
+}
+var currentTab='game';
+
+/* ===== 문제만 풀기 + 많이 틀린 문제 TOP 3 ===== */
+var practice={active:false,list:[],idx:0,selected:null,checked:false,results:[]};
+function practicePool(){const c=$('practice-category')?.value||'all';return c==='all'?quizBank.slice():quizBank.filter(q=>(q.category||'단어와 형태소')===c)}
+function shuffled(a){const r=a.slice();for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]]}return r}
+function getTopWrongQuizzes(n=3){
+ const rows=quizBank.map(q=>({q,st:getTop3Stats(q)})).filter(r=>r.st.asked>0&&r.st.wrong>0);
+ const min=rows.filter(r=>r.st.asked>=3).length>=n?3:1;
+ return rows.filter(r=>r.st.asked>=min).sort((a,b)=>b.st.wrongRate-a.st.wrongRate||b.st.wrong-a.st.wrong||b.st.asked-a.st.asked).slice(0,n);
+}
+/* ===== 오답 분석 공개 스위치 (값은 공용 서버에만 있음, 연결 전·실패 시 '잠김') ===== */
+var wrongAnalysisOpen=false,wrongAnalysisCloudReady=false,wrongAnalysisReadFailed=false;
+function applyWrongAnalysisReveal(open,connected){
+ wrongAnalysisOpen=!!open;wrongAnalysisCloudReady=!!connected;wrongAnalysisReadFailed=!connected;renderRevealToggle();
+ if(currentTab==='rank')renderTop3();
+}
+function renderRevealToggle(){
+ const st=$('reveal-status'),btn=$('reveal-toggle-btn');if(!st||!btn)return;
+ if(!wrongAnalysisCloudReady){st.textContent=wrongAnalysisReadFailed?'⚠️ 공용 서버에서 설정을 읽지 못했어요. 이 기기는 잠김 상태예요.':window.setWrongAnalysisOpenInCloud?'☁️ 공용 서버에서 설정을 확인하는 중이에요…':'💾 공용 서버에 연결되지 않아 바꿀 수 없어요. 이 기기는 잠김 상태예요.';btn.disabled=true;btn.textContent='사용 불가';btn.className='pixel-btn bg-slate-200 px-4 py-2 rounded-lg text-sm font-bold';return}
+ st.innerHTML=wrongAnalysisOpen?'<b class="text-emerald-700">● 지금 모든 기기에 공개 중</b>':'<b class="text-rose-700">● 지금 모든 기기에서 잠김</b>';
+ btn.disabled=false;btn.textContent=wrongAnalysisOpen?'🔒 다시 잠그기':'🔓 모두에게 공개하기';
+ btn.className='pixel-btn '+(wrongAnalysisOpen?'bg-rose-200':'bg-emerald-300')+' px-4 py-2 rounded-lg text-sm font-bold';
+}
+async function toggleWrongAnalysisReveal(){
+ if(!window.setWrongAnalysisOpenInCloud||!wrongAnalysisCloudReady){alert('공용 서버에 연결되어 있을 때만 바꿀 수 있어요.');return}
+ const next=!wrongAnalysisOpen;
+ if(!confirm(next?'모든 학생 기기에 오답 분석(TOP 3, 가장 많이 고른 오답)을 공개할까요?':'모든 학생 기기에서 오답 분석을 다시 잠글까요?'))return;
+ const btn=$('reveal-toggle-btn');btn.disabled=true;btn.textContent='저장 중…';
+ try{await window.setWrongAnalysisOpenInCloud(next)}catch(e){console.error('공개 설정 저장 실패:',e);alert('공용 서버에 저장하지 못했어요. 인터넷 연결이나 Firebase 보안 규칙을 확인해 주세요.');renderRevealToggle()}
+}
+// 오답 중 가장 많이 고른 선지 (원래 번호 기준, 시간 초과 제외)
+function getMostChosenWrong(q,st){
+ const opts=q.options||[];let best=null,chosenWrong=0;
+ Object.entries(st.wrongCounts||{}).forEach(([k,v])=>{const i=Number(k)-1;if(!Number.isInteger(i)||i<0||i>=opts.length||i===Number(q.answer))return;const n=Number(v)||0;chosenWrong+=n;if(n>0&&(!best||n>best.n))best={i,n}});
+ if(!best)return null;return{...best,pct:Math.round(best.n/Math.max(1,chosenWrong)*100)};
+}
+function renderTop3(){
+ const box=$('top3-card');if(!box)return;
+ if(!wrongAnalysisOpen){box.innerHTML=`<div class="top3-head"><div><h3 class="mats-title">많이 틀린 문제 TOP 3</h3><p class="text-sm text-slate-600">우리 반이 가장 많이 틀린 문제와, 친구들이 가장 많이 고른 오답을 함께 살펴보는 곳이에요.</p></div></div><p class="top3-locked">🔒 아직 잠겨 있어요. 보드게임을 마친 뒤 선생님이 공개하면 여기서 함께 볼 수 있어요.</p>`;return}
+ const top=getTopWrongQuizzes(3);
+ let h=`<div class="top3-head"><div><h3 class="mats-title">많이 틀린 문제 TOP 3 <span class="top3-open">선생님이 공개함</span></h3><p class="text-sm text-slate-600">우리 반이 가장 많이 틀린 문제예요. 친구들이 왜 그 오답을 골랐을지 생각해 보고, 정답은 직접 풀어 보며 확인해 보세요.</p></div>${top.length?`<button type="button" class="pixel-btn bg-sky-300 px-4 py-2" onclick="startPractice(getTopWrongQuizzes(3).map(r=>r.q))">TOP 3 한 번에 풀기</button>`:''}</div>`;
+ if(!top.length){h+=`<p class="top3-empty">아직 푼 기록이 쌓이지 않았어요. 문제 풀기나 보드게임을 하면 여기에 많이 틀린 문제가 나타나요.</p>`}
+ else{h+='<ol class="top3-list">'+top.map((r,i)=>{const trap=getMostChosenWrong(r.q,r.st);return `<li class="top3-item"><div class="top3-rank">${i+1}</div><div class="top3-body"><div class="top3-meta"><span class="cat-chip">${escapeHtml(r.q.category||'기타')}</span><span class="wrong-rate">오답률 ${r.st.wrongRate}%</span><span class="text-xs text-slate-500">${r.st.asked}번 풀어서 ${r.st.wrong}번 틀림</span></div><p class="top3-q">${escapeHtml(r.q.question)}</p><ol class="top3-opts">${(r.q.options||[]).map((o,j)=>`<li class="${trap&&trap.i===j?'is-trap':''}"><b>${j+1}</b>${escapeHtml(o)}${trap&&trap.i===j?'<em>가장 많이 고른 오답</em>':''}</li>`).join('')}</ol>${trap?`<p class="top3-trap">친구들이 틀릴 때 <b>${trap.i+1}번</b>을 가장 많이 골랐어요 (틀린 답의 ${trap.pct}%). 왜 헷갈렸을까요?</p>`:''}<button type="button" class="top3-try" onclick="startPractice([quizBank.find(q=>String(q.id)==='${String(r.q.id).replace(/'/g,'')}')].filter(Boolean))">이 문제 풀어 보기 →</button></div></li>`}).join('')+'</ol>'}
+ box.innerHTML=h;
+}
+/* ===== ④ 랭킹 (공용 서버에 저장, 연결 전에는 이 기기에만) + TOP 3 초기화 기준점 ===== */
+const RANK_KEY='korean_grammar_practice_rankings',TOP3_BASE_KEY='korean_grammar_top3_baseline',NICK_KEY='korean_grammar_practice_nickname';
+var RANK_MODES=['10','20','all'],RANK_LABEL={'10':'10문제','20':'20문제','all':'전체 문항'};
+function loadLocalJson(k,d){try{const v=JSON.parse(localStorage.getItem(k)||'null');return v??d}catch(_){return d}}
+function saveLocalJson(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}}
+function normalizeRankings(list){return (Array.isArray(list)?list:[]).filter(r=>r&&r.nickname&&RANK_MODES.includes(String(r.mode))).map(r=>({...r,mode:String(r.mode),nickname:String(r.nickname).slice(0,12),correct:Number(r.correct)||0,solved:Number(r.solved)||0,timeMs:Number(r.timeMs)||0,createdAt:Number(r.createdAt)||0}))}
+var practiceRankings=normalizeRankings(loadLocalJson(RANK_KEY,[])),rankingFromCloud=false;
+var top3Baseline=loadLocalJson(TOP3_BASE_KEY,{})||{};
+function loadPracticeNickname(){try{return localStorage.getItem(NICK_KEY)||''}catch(_){return ''}}
+function savePracticeNickname(v){try{localStorage.setItem(NICK_KEY,v)}catch(_){}}
+function getPracticeNickname(){const v=($('practice-nickname')?.value||'').trim();return v||loadPracticeNickname()}
+function formatDuration(ms){const s=Math.max(0,Number(ms)||0)/1000;if(s<60)return s.toFixed(1)+'초';const m=Math.floor(s/60);return m+'분 '+(s-m*60).toFixed(1).padStart(4,'0')+'초'}
+function applyPracticeRankings(list,fromCloud){if(fromCloud){practiceRankings=normalizeRankings(list);rankingFromCloud=true}if(currentTab==='rank')renderRankBoard()}
+function applyTop3Baseline(stats){top3Baseline=stats&&typeof stats==='object'?stats:{};saveLocalJson(TOP3_BASE_KEY,top3Baseline);if(currentTab==='rank')renderTop3()}
+// TOP 3는 '초기화한 시점 이후'에 쌓인 기록만 셉니다. 교사용 문항별 누적 통계는 그대로 둡니다.
+function getTop3Stats(q){
+ const s=getQuizUsageStats(q),b=top3Baseline[String(q.id)];
+ if(!b||s.asked<(Number(b.asked)||0))return s;
+ const wc={};Object.entries(s.wrongCounts||{}).forEach(([k,v])=>{const d=(Number(v)||0)-(Number(b.wrongCounts?.[k])||0);if(d>0)wc[k]=d});
+ const asked=Math.max(0,s.asked-(Number(b.asked)||0)),correct=Math.min(asked,Math.max(0,s.correct-(Number(b.correct)||0))),wrong=Math.max(0,asked-correct);
+ return {asked,correct,wrong,wrongCounts:wc,accuracy:asked?Math.round(correct/asked*100):0,wrongRate:asked?Math.round(wrong/asked*100):0};
+}
+async function savePracticeRanking(rec){
+ if(window.addPracticeRankingToCloud){try{await window.addPracticeRankingToCloud(rec);return}catch(e){console.error('랭킹 서버 저장 실패:',e);alert('랭킹을 공용 서버에 저장하지 못했어요. 이 기기에만 기록해 둘게요.')}}
+ const local=normalizeRankings(loadLocalJson(RANK_KEY,[]));local.push(rec);saveLocalJson(RANK_KEY,local.slice(-300));
+ if(!rankingFromCloud){practiceRankings=normalizeRankings(local.slice(-300));if(currentTab==='rank')renderRankBoard()}
+}
+function submitPracticeResult(quit,correct,solved){
+ const mode=practice.rankMode;
+ if(!mode)return `<p class="ps-rank-note">이번 기록은 랭킹에 오르지 않아요. 랭킹은 '전체 영역'에서 10문제·20문제·전체 문항을 풀 때 기록돼요.</p>`;
+ if(mode!=='all'&&(quit||solved<practice.list.length))return `<p class="ps-rank-note">끝까지 풀지 않아 랭킹에는 기록되지 않았어요.</p>`;
+ if(!solved)return '';
+ savePracticeRanking({nickname:practice.nickname,mode,correct,solved,total:practice.list.length,timeMs:Math.round(practice.timeMs||0),createdAt:Date.now()});
+ return `<p class="ps-rank-note is-ok">🏆 ${RANK_LABEL[mode]} 랭킹에 기록했어요!</p>`;
+}
+function rankCompare(a,b){return (b.correct-a.correct)||(a.timeMs-b.timeMs)||(a.createdAt-b.createdAt)}
+function getRanking(mode,n=10){
+ const best=new Map();
+ practiceRankings.filter(r=>r.mode===mode).forEach(r=>{const k=r.nickname.trim().toLowerCase();const cur=best.get(k);if(!cur||rankCompare(r,cur)<0)best.set(k,r)});
+ return [...best.values()].sort(rankCompare).slice(0,n);
+}
+function renderRankBoard(){
+ const box=$('rank-board');if(!box)return;
+ box.innerHTML=RANK_MODES.map(mode=>{const rows=getRanking(mode);
+  return `<div class="rank-col"><h4 class="rank-col-title">${RANK_LABEL[mode]}</h4>${rows.length?`<ol class="rank-list">${rows.map((r,i)=>`<li class="rank-row${i<3?' top'+(i+1):''}"><span class="rank-no">${i+1}</span><span class="rank-name">${escapeHtml(r.nickname)}</span><span class="rank-score">${mode==='all'?`푼 문제 ${r.solved} · 맞힌 문제 <b>${r.correct}</b>`:`<b>${r.correct}</b> / ${mode} 맞힘`}</span><span class="rank-time">${formatDuration(r.timeMs)}</span></li>`).join('')}</ol>`:'<p class="rank-empty">아직 기록이 없어요.</p>'}</div>`}).join('');
+ const src=$('rank-source');if(src)src.textContent=rankingFromCloud?'☁️ 우리 반 모든 기기의 기록이에요.':'💾 공용 서버에 연결되지 않아 이 기기의 기록만 보여요.';
+}
+function renderRankTab(){renderTop3();renderRankBoard()}
+var pendingRankReset=null;
+function openRankReset(kind){
+ pendingRankReset=kind;
+ $('rank-reset-title').textContent='🔒 교사용 메뉴 열기';
+ $('rank-reset-desc').textContent='비밀번호를 입력하면 랭킹 초기화와 TOP 3 초기화 버튼이 나타나요.';
+ $('rank-reset-input').value='';$('rank-reset-error').classList.add('hidden');showModal('rank-reset-modal');setTimeout(()=>$('rank-reset-input').focus(),50);
+}
+async function confirmRankReset(){
+ const input=$('rank-reset-input');
+ if(input.value!=='1004#'){$('rank-reset-error').classList.remove('hidden');input.focus();input.select();return}
+ pendingRankReset=null;input.value='';hideModal('rank-reset-modal');setRankAdminOpen(true);
+}
+var rankAdminOpen=false;
+function setRankAdminOpen(open){rankAdminOpen=!!open;const l=$('rank-admin-locked'),b=$('rank-admin-buttons');if(l)l.classList.toggle('hidden',rankAdminOpen);if(b)b.classList.toggle('hidden',!rankAdminOpen)}
+// 비밀번호로 교사용 메뉴를 연 뒤에만 초기화할 수 있습니다.
+async function runRankReset(kind){
+ if(!rankAdminOpen){openRankReset('unlock');return}
+ if(!confirm(kind==='ranking'?'10문제·20문제·전체 문항 랭킹 기록을 모든 기기에서 지울까요? 되돌릴 수 없어요.':'많이 틀린 문제 TOP 3를 비우고 지금부터 새로 집계할까요? 교사용 문항별 누적 통계는 그대로 남아요.'))return;
+ try{
+  if(kind==='ranking'){saveLocalJson(RANK_KEY,[]);if(!rankingFromCloud)practiceRankings=[];if(window.clearPracticeRankingsInCloud)await window.clearPracticeRankingsInCloud();alert('랭킹을 초기화했어요.')}
+  else if(kind==='top3'){const base={};quizBank.forEach(q=>{const s=getQuizUsageStats(q);base[String(q.id)]={asked:s.asked,correct:s.correct,wrongCounts:{...(s.wrongCounts||{})}}});applyTop3Baseline(base);if(window.setTop3BaselineInCloud)await window.setTop3BaselineInCloud(base);alert('많이 틀린 문제 TOP 3를 초기화했어요. 지금부터 새로 집계해요.')}
+ }catch(e){console.error('초기화 실패:',e);alert('공용 서버에서 초기화하지 못했어요. 인터넷 연결이나 Firebase 보안 규칙을 확인해 주세요.')}
+ renderRankTab();
+}
+function renderPracticeHome(){
+ practice.active=false;$('practice-home').classList.remove('hidden');$('practice-session').classList.add('hidden');
+ const n=practicePool().length;$('practice-pool-info').textContent=n?`선택한 영역에 문제 ${n}개가 있어요. '전체 영역'에서 10문제·20문제·전체 문항을 풀면 ④ 랭킹에 기록돼요.`:'선택한 영역에 등록된 문제가 없어요. 먼저 문제를 만들어 주세요.';
+ const nk=$('practice-nickname');if(nk&&!nk.value)nk.value=loadPracticeNickname();
+}
+function startPractice(list){
+ const nickname=getPracticeNickname();
+ if(!nickname){if(currentTab!=='practice')switchTab('practice');alert('닉네임을 먼저 입력해 주세요. 랭킹에 이 이름으로 기록돼요.');const nk=$('practice-nickname');if(nk)nk.focus();return}
+ let rankMode=null;
+ if(!Array.isArray(list)){const pool=shuffled(practicePool());const c=$('practice-count').value;list=c==='all'?pool:pool.slice(0,Number(c));
+  // 랭킹은 '전체 영역'에서 10문제·20문제·전체 문항을 풀 때만 (영역을 좁히면 조건이 달라지므로 제외)
+  if(($('practice-category').value||'all')==='all'&&(c==='all'||((c==='10'||c==='20')&&list.length===Number(c))))rankMode=c}
+ if(!list.length){alert('풀 문제가 없어요. 다른 영역을 고르거나 먼저 문제를 만들어 주세요.');return}
+ savePracticeNickname(nickname);if(currentTab!=='practice')switchTab('practice');
+ list=list.map(shuffleQuizView);
+ practice={active:true,list,idx:0,selected:null,checked:false,results:[],nickname,rankMode,timeMs:0,qStart:0};
+ $('practice-home').classList.add('hidden');$('practice-session').classList.remove('hidden');window.scrollTo(0,0);renderPracticeQuestion();
+}
+function renderPracticeQuestion(){
+ const q=practice.list[practice.idx],total=practice.list.length,box=$('practice-session');
+ box.innerHTML=`<div class="ps-top"><span class="cat-chip">${escapeHtml(q.category||'기타')}</span><span class="ps-count">${practice.idx+1} / ${total}</span><span class="ps-nick">${escapeHtml(practice.nickname||'')}</span><button type="button" class="ps-quit" onclick="finishPractice(true)">그만 풀기</button></div>
+ <div class="ps-bar"><i style="width:${Math.round(practice.idx/total*100)}%"></i></div>
+ <p class="ps-meta">출제: ${escapeHtml(q.author||'선생님')} · 난이도 ${escapeHtml(q.difficulty||'기본')}</p>
+ <h3 class="ps-question">${escapeHtml(q.question)}</h3>
+ <div class="ps-options">${(q.options||[]).map((o,i)=>`<button type="button" class="practice-option" data-i="${i}" onclick="selectPracticeOption(${i})"><b>${i+1}</b><span>${escapeHtml(o)}</span></button>`).join('')}</div>
+ <div id="ps-feedback"></div>
+ <button type="button" id="ps-action" class="pixel-btn bg-rose-400 ps-action" onclick="checkPracticeAnswer()" disabled>정답 확인</button>`;
+ practice.selected=null;practice.checked=false;practice.qStart=performance.now();
+}
+function selectPracticeOption(i){if(practice.checked)return;practice.selected=i;document.querySelectorAll('.practice-option').forEach(b=>b.classList.toggle('is-selected',Number(b.dataset.i)===i));$('ps-action').disabled=false}
+function checkPracticeAnswer(){
+ if(practice.checked){nextPracticeQuestion();return}
+ if(practice.selected===null)return;
+ const q=practice.list[practice.idx],ans=Number(q.answer),ok=practice.selected===ans;practice.checked=true;practice.timeMs=(practice.timeMs||0)+Math.max(0,performance.now()-(practice.qStart||performance.now()));
+ practice.results.push({q,chosen:practice.selected,ok});recordQuizUsage(q,ok,practice.selected,null);playSound(ok?'correct':'wrong');
+ document.querySelectorAll('.practice-option').forEach(b=>{const i=Number(b.dataset.i);b.disabled=true;if(i===ans)b.classList.add('is-answer');else if(i===practice.selected)b.classList.add('is-wrong')});
+ $('ps-feedback').innerHTML=`<div class="ps-feedback ${ok?'ok':'bad'}"><b>${ok?'정답이에요!':'아쉬워요, 정답은 '+(ans+1)+'번이에요.'}</b><p>${escapeHtml(q.explanation||'해설이 등록되지 않았어요.')}</p></div>`;
+ const btn=$('ps-action');btn.textContent=practice.idx+1<practice.list.length?'다음 문제':'결과 보기';btn.className='pixel-btn bg-sky-300 ps-action';
+}
+function nextPracticeQuestion(){practice.idx++;if(practice.idx>=practice.list.length){finishPractice();return}renderPracticeQuestion();window.scrollTo(0,0)}
+function finishPractice(quit=false){
+ const res=practice.results;if(quit&&!res.length){renderPracticeHome();return}
+ const ok=res.filter(r=>r.ok).length,wrong=res.filter(r=>!r.ok);practice.active=false;const rankNote=submitPracticeResult(quit,ok,res.length);
+ $('practice-session').innerHTML=`<div class="ps-summary"><h3 class="setup-title">${ok===res.length?'모두 맞혔어요!':'수고했어요!'}</h3><p class="ps-score"><b>${ok}</b> / ${res.length} 정답</p><p class="ps-time">걸린 시간 ${formatDuration(practice.timeMs)}</p>${rankNote}
+ ${wrong.length?`<div class="ps-review"><h4 class="mats-title">다시 볼 문제</h4>${wrong.map(r=>`<div class="ps-review-item"><p class="font-bold">${escapeHtml(r.q.question)}</p><p class="text-sm">내 답: ${r.chosen+1}번 ${escapeHtml(r.q.options[r.chosen]??'')} · 정답: ${Number(r.q.answer)+1}번 ${escapeHtml(r.q.options[Number(r.q.answer)]??'')}</p><p class="text-xs text-slate-600">${escapeHtml(r.q.explanation||'')}</p></div>`).join('')}</div>`:''}
+ <div class="ps-summary-actions">${wrong.length?`<button type="button" class="pixel-btn bg-rose-400 px-5 py-3" onclick="startPractice(shuffled(practice.lastWrong))">틀린 문제만 다시 풀기</button>`:''}<button type="button" class="pixel-btn bg-sky-300 px-5 py-3" onclick="switchTab('rank')">랭킹 보기</button><button type="button" class="pixel-btn px-5 py-3" onclick="renderPracticeHome()">처음으로</button></div></div>`;
+ practice.lastWrong=wrong.map(r=>r.q);
+}
 function toggleQuizStatusPanel(){const panel=$('quiz-status-panel');if(!panel)return;const opening=panel.classList.contains('hidden');panel.classList.toggle('hidden');if(opening)$('quiz-settings-panel')?.classList.add('hidden')}
 function openSettingsPasswordModal(){const panel=$('quiz-settings-panel');if(panel&&!panel.classList.contains('hidden'))return;const input=$('settings-password-input');const error=$('settings-password-error');if(input)input.value='';if(error)error.classList.add('hidden');showModal('settings-password-modal');if(input)setTimeout(()=>input.focus(),0)}
-function verifySettingsPassword(){const input=$('settings-password-input');const panel=$('quiz-settings-panel');const error=$('settings-password-error');if(!input||!panel)return;if(input.value==='1004#'){hideModal('settings-password-modal');panel.classList.remove('hidden');panel.style.display='block';if(error)error.classList.add('hidden');input.value=''}else{if(error)error.classList.remove('hidden');input.focus();input.select()}}
+function verifySettingsPassword(){const input=$('settings-password-input');const panel=$('quiz-settings-panel');const error=$('settings-password-error');if(!input||!panel)return;if(input.value==='1004#'){hideModal('settings-password-modal');panel.classList.remove('hidden');panel.style.display='block';renderRevealToggle();if(error)error.classList.add('hidden');input.value=''}else{if(error)error.classList.remove('hidden');input.focus();input.select()}}
 function lockQuizSettings(){const panel=$('quiz-settings-panel');if(panel){panel.classList.add('hidden');panel.style.display='none'}hideModal('settings-password-modal');const input=$('settings-password-input');if(input)input.value=''}
 function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]))}
 function clearSavedGameProgress(){
@@ -893,7 +1664,7 @@ function resumeSavedGame(){
   gameFinished=false;isDiceRolling=false;currentGamePhase=data.phase||'turn';
   initBoardMap();$('game-category-filter').value=selectedGameCategory;
   $('game-setup-panel').classList.add('hidden');$('game-setup-panel').style.display='none';$('game-play-panel').classList.remove('hidden');$('game-play-panel').style.display='grid';
-  renderBoard();updateTurnUI();updateScoreboard();$('dice-visual').textContent='🎲';$('roll-btn').disabled=false;
+  renderBoard();updateTurnUI();updateScoreboard();$('roll-btn').disabled=false;
   $('player-names-input').innerHTML='';for(let i=0;i<numPlayers;i++){const input=document.createElement('input');input.id='player-name-'+i;input.value=players[i]?.name||PLAYER_NAMES_DEFAULT[i];$('player-names-input').appendChild(input)}
   savedGameSnapshot=null;
   const phase=currentGamePhase;
@@ -936,15 +1707,22 @@ function saveQuizzesToStorage(){
  updateQuizBadge();
 }
 function updateQuizBadge(){$('quiz-count-badge').textContent=`${quizBank.length}개 저장됨`;const info=$('active-quiz-info');if(info)info.textContent=`퀴즈 ${quizBank.length}개 장전됨`;if($('game-category-filter'))updateGameCategoryCount()}
+// 등록된 퀴즈 목록 순서: 기본 문제는 기본 문제 목록 순서대로 항상 1~N번, 그다음 학생이 만든 문제를 만든 순서대로
+function getQuizListOrder(){
+ const defIdx=new Map(DEFAULT_QUIZZES.map((q,i)=>[String(q.id),i]));
+ const defaults=quizBank.filter(q=>defIdx.has(String(q.id))).sort((a,b)=>defIdx.get(String(a.id))-defIdx.get(String(b.id))).map(q=>({q,no:defIdx.get(String(q.id))+1}));
+ const others=quizBank.filter(q=>!defIdx.has(String(q.id))).sort((a,b)=>((Number(a.id)||0)-(Number(b.id)||0))||String(a.id).localeCompare(String(b.id))).map((q,i)=>({q,no:DEFAULT_QUIZZES.length+i+1}));
+ return defaults.concat(others);
+}
 function renderQuizList(){
  const box=$('quiz-list-container');box.innerHTML='';
  if(!quizBank.length){box.innerHTML='<p class="text-center text-slate-400 py-8">등록된 퀴즈가 없습니다.</p>';return}
- quizBank.forEach((q,i)=>{
+ getQuizListOrder().forEach(({q,no})=>{
   const card=document.createElement('article');
   card.className='pixel-box-sm bg-pink-50 p-3 rounded-lg text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3';
   const info=document.createElement('div');info.className='min-w-0 space-y-1';
-  const difficultyLabel=isDefaultQuizItem(q)?'기본 · 20초':`${escapeHtml(q.difficulty||'하')} · ${getQuizTimeLimit(q)}초`;
-   info.innerHTML=`<b class="text-pink-800">문제 ${String(quizBank.length-i).padStart(2,'0')} · ${escapeHtml(q.category||'분야 미지정')}</b><p class="text-slate-600">난이도: <span class="font-bold text-indigo-700">${difficultyLabel}</span> · 출제자: ${escapeHtml(q.author||'익명')}</p>`;
+  const difficultyLabel=isDefaultQuizItem(q)?'기본 · 20초':`${escapeHtml(q.difficulty||'하')} · ${formatQuizTime(getQuizTimeLimit(q))}`;
+   info.innerHTML=`<b class="text-pink-800">문제 ${String(no).padStart(2,'0')} · ${escapeHtml(q.category||'분야 미지정')}</b><p class="text-slate-600">난이도: <span class="font-bold text-indigo-700">${difficultyLabel}</span> · 출제자: ${escapeHtml(q.author||'익명')}</p>`;
   const actions=document.createElement('div');actions.className='flex flex-wrap gap-2 shrink-0';
   const button=document.createElement('button');button.type='button';button.className='pixel-btn bg-emerald-200 px-3 py-2 rounded-lg font-bold';button.textContent='🔎 문제 확인';button.onclick=()=>openQuizDetail(q.id);
   actions.append(button);card.append(info,actions);box.appendChild(card);
@@ -997,7 +1775,7 @@ function verifyQuizAccessPassword(){
 }
 function showQuizDetail(q){
  detailQuizId=q.id;
- $('detail-quiz-meta').textContent=`${q.category||'분야 미지정'} · 난이도: ${isDefaultQuizItem(q)?'기본(20초)':`${q.difficulty||'하'}(${getQuizTimeLimit(q)}초)`} · 출제자: ${q.author||'익명'}`;
+ $('detail-quiz-meta').textContent=`${q.category||'분야 미지정'} · 난이도: ${isDefaultQuizItem(q)?'기본(20초)':`${q.difficulty||'하'}(${formatQuizTime(getQuizTimeLimit(q))})`} · 출제자: ${q.author||'익명'}`;
  $('detail-quiz-question').textContent=q.question||'';
  const options=$('detail-quiz-options');options.innerHTML='';
  (q.options||[]).forEach((option,index)=>{
@@ -1014,7 +1792,7 @@ function closeQuizDetail(){hideModal('quiz-detail-modal');detailQuizId=null}
 function openQuizEdit(){
  const q=quizBank.find(item=>String(item.id)===String(detailQuizId));if(!q)return;
  editingQuizId=q.id;
- $('edit-quiz-category').value=q.category||'단어와 형태소';$('edit-quiz-difficulty').value=q.difficulty||'하';$('edit-quiz-difficulty').disabled=isDefaultQuizItem(q);$('edit-quiz-difficulty-note').textContent=isDefaultQuizItem(q)?'기본 문제는 난이도 변경이 제한되며 20초로 고정됩니다.':'상 40초 · 중 30초 · 하 20초';$('edit-quiz-question').value=q.question||'';
+ $('edit-quiz-category').value=q.category||'단어와 형태소';$('edit-quiz-difficulty').value=q.difficulty||'하';$('edit-quiz-difficulty').disabled=isDefaultQuizItem(q);$('edit-quiz-time-limit').value=String(getQuizTimeLimit(q));$('edit-quiz-time-limit').disabled=isDefaultQuizItem(q);$('edit-quiz-difficulty-note').textContent=isDefaultQuizItem(q)?'기본 문제는 난이도와 시간 제한을 바꿀 수 없으며 20초로 고정됩니다.':'난이도와 시간 제한은 따로 정할 수 있어요.';$('edit-quiz-question').value=q.question||'';
  $('edit-quiz-option-count').value=String((q.options||[]).length===2?2:4);(q.options||['','','','']).forEach((v,i)=>$('edit-opt-'+i).value=v||'');updateQuizOptionInputs(true);$('edit-quiz-answer').value=String(Number(q.answer)||0);$('edit-quiz-explanation').value=q.explanation||'';
  showModal('quiz-edit-modal');
 }
@@ -1023,8 +1801,8 @@ async function saveQuizEdit(){
  const old=quizBank.find(item=>String(item.id)===String(editingQuizId));if(!old)return;
  const question=$('edit-quiz-question').value.trim(),count=Number($('edit-quiz-option-count').value),options=Array.from({length:count},(_,i)=>$('edit-opt-'+i).value.trim()),explanation=$('edit-quiz-explanation').value.trim();
  if(!question||options.some(v=>!v)||!explanation){alert('문제, 선택지, 해설을 모두 입력해 주세요.');return}
- const updated={...old,ownerUid:old.ownerUid||getCurrentAnonymousUserId(),category:$('edit-quiz-category').value,difficulty:isDefaultQuizItem(old)?undefined:$('edit-quiz-difficulty').value,question,options,answer:Number($('edit-quiz-answer').value),explanation};
- if(isDefaultQuizItem(old))delete updated.difficulty;
+ const updated={...old,ownerUid:old.ownerUid||getCurrentAnonymousUserId(),category:$('edit-quiz-category').value,difficulty:isDefaultQuizItem(old)?undefined:$('edit-quiz-difficulty').value,timeLimit:isDefaultQuizItem(old)?undefined:Number($('edit-quiz-time-limit').value),question,options,answer:Number($('edit-quiz-answer').value),explanation};
+ if(isDefaultQuizItem(old)){delete updated.difficulty;delete updated.timeLimit}
  quizBank=quizBank.map(q=>String(q.id)===String(editingQuizId)?updated:q);saveQuizzesToStorage();renderQuizList();closeQuizEdit();closeQuizDetail();
  try{if(window.updateQuizInCloud)await window.updateQuizInCloud(updated);alert('퀴즈를 수정했습니다. 공용 서버에도 반영했습니다.')}catch(e){console.error('퀴즈 수정 서버 반영 실패:',e);alert('이 기기에는 수정 내용을 저장했지만 공용 서버 반영에 실패했습니다. Firebase 연결을 확인해 주세요.')}
 }
@@ -1034,10 +1812,14 @@ async function resetQuizzesToDefault(){if(!confirm('기본 문법 퀴즈 18개�
 function isDefaultQuizItem(quiz){
  return DEFAULT_QUIZZES.some(base=>String(base.id)===String(quiz.id));
 }
+// 시간 제한: 새로 만든 문제는 출제할 때 고른 값(timeLimit), 예전 문제는 만들 당시 난이도에 묶여 있던 시간 그대로
+var QUIZ_TIME_LIMITS=[20,30,40,60,90,120];
 function getQuizTimeLimit(quiz){
  if(!quiz || isDefaultQuizItem(quiz))return 20;
+ const t=Number(quiz.timeLimit);if(QUIZ_TIME_LIMITS.includes(t))return t;
  return ({'상':40,'중':30,'하':20})[quiz.difficulty]||20;
 }
+function formatQuizTime(sec){sec=Number(sec)||0;if(sec<60)return sec+'초';const m=Math.floor(sec/60),r=sec%60;return m+'분'+(r?' '+r+'초':'')}
 function exportQuizzes(excludeDefaults=false){
  const items=excludeDefaults?quizBank.filter(q=>!isDefaultQuizItem(q)):quizBank;
  if(!items.length){alert('내보낼 퀴즈가 없습니다.');return}
@@ -1144,7 +1926,7 @@ function chooseFinalMissionQuizzes(){
 function beginFinalMission(player){
  if(!player||gameFinished)return;
  if(!finalMissionSettings||!finalMissionSettings.pass)loadFinalMissionSettings();
- const questions=chooseFinalMissionQuizzes();if(!questions.length){showGameNotice('최종 미션 문제 없음','최종 미션에 사용할 문제가 없습니다. 퀴즈를 등록한 뒤 다시 도전해 주세요.',{icon:'📜',primaryLabel:'다음 팀으로',onPrimary:()=>nextTurn()});return}
+ const questions=chooseFinalMissionQuizzes().map(shuffleQuizView);if(!questions.length){showGameNotice('최종 미션 문제 없음','최종 미션에 사용할 문제가 없습니다. 퀴즈를 등록한 뒤 다시 도전해 주세요.',{icon:'📜',primaryLabel:'다음 팀으로',onPrimary:()=>nextTurn()});return}
  finalMissionState={playerId:player.id,questions,step:0,correct:0,required:getFinalMissionRequiredCorrect(),total:getFinalMissionQuestionCount()};
  currentTurnIndex=player.id;currentGamePhase='final-mission';finalMissionSelectedIndex=null;saveGameProgress('final-mission');showFinalMissionQuestion();
 }
@@ -1159,7 +1941,7 @@ function showFinalMissionQuestion(){
  $('final-mission-question').textContent=q.question||'';$('final-mission-feedback').textContent='';
  const box=$('final-mission-options');box.innerHTML='';finalMissionSelectedIndex=null;
  (q.options||[]).forEach((opt,i)=>{const b=document.createElement('button');b.type='button';b.className='pixel-box-sm bg-white hover:bg-amber-100 p-3 rounded-lg text-left text-sm flex gap-3 items-center';b.innerHTML=`<b class="w-6 h-6 rounded-full bg-amber-50 border border-amber-300 flex items-center justify-center">${i+1}</b><span>${escapeHtml(opt)}</span>`;b.onclick=()=>{finalMissionSelectedIndex=i;Array.from(box.children).forEach((el,j)=>el.classList.toggle('bg-amber-200',j===i));$('final-mission-submit').disabled=false;$('final-mission-submit').className='w-full pixel-btn bg-amber-300 py-3 rounded-lg font-bold'};box.appendChild(b)});
- $('final-mission-submit').disabled=true;$('final-mission-submit').className='w-full pixel-btn bg-slate-200 text-slate-400 py-3 rounded-lg font-bold';$('final-mission-submit').textContent=finalMissionState.step+1===finalMissionState.total?'최종 결과 확인':'다음 문제';showModal('final-mission-modal');saveGameProgress('final-mission');
+ $('final-mission-submit').disabled=true;$('final-mission-submit').className='w-full pixel-btn bg-slate-200 text-slate-400 py-3 rounded-lg font-bold';$('final-mission-submit').textContent=finalMissionState.step+1===finalMissionState.total?'최종 결과 확인':'다음 문제';showModal('final-mission-modal');playSound('flip');saveGameProgress('final-mission');
 }
 function submitFinalMissionAnswer(){
  if(!finalMissionState||finalMissionSelectedIndex===null)return;const p=players.find(x=>x.id===finalMissionState.playerId),q=finalMissionState.questions[finalMissionState.step];if(!p||!q)return;
@@ -1242,7 +2024,7 @@ function renderQuizUsageStats(){
   const head=document.createElement('div');head.className='flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2';
   const left=document.createElement('div');left.className='min-w-0';
   const title=document.createElement('p');title.className='font-bold text-sm text-slate-800';title.textContent=`${index+1}. ${quiz.question}`;
-  const meta=document.createElement('p');meta.className='text-xs text-slate-500 mt-1';meta.textContent=`${quiz.category||'분야 미지정'} · 난이도: ${isDefaultQuizItem(quiz)?'기본(20초)':`${quiz.difficulty||'하'}(${getQuizTimeLimit(quiz)}초)`} · 출제자: ${quiz.author||'익명'}`;left.append(title,meta);
+  const meta=document.createElement('p');meta.className='text-xs text-slate-500 mt-1';meta.textContent=`${quiz.category||'분야 미지정'} · 난이도: ${isDefaultQuizItem(quiz)?'기본(20초)':`${quiz.difficulty||'하'}(${formatQuizTime(getQuizTimeLimit(quiz))})`} · 출제자: ${quiz.author||'익명'}`;left.append(title,meta);
   const metrics=document.createElement('div');metrics.className='grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs shrink-0';
   [['출제',stats.asked+'회'],['정답',stats.correct+'회'],['오답',stats.wrong+'회'],['오답률',stats.wrongRate+'%']].forEach(([k,v])=>{const m=document.createElement('div');m.className='bg-slate-50 rounded p-2';m.innerHTML=`<b class="block text-sm ${k==='오답률'&&stats.wrongRate>=50?'text-rose-600':''}">${escapeHtml(v)}</b><span class="text-slate-500">${escapeHtml(k)}</span>`;metrics.appendChild(m)});
   head.append(left,metrics);card.appendChild(head);
@@ -1265,6 +2047,7 @@ function renderQuizUsageStats(){
 }
 async function recordQuizUsage(quiz,isCorrect,chosenIndex,player){
  if(!quiz)return;
+ if(Array.isArray(quiz._order)&&Number(chosenIndex)>=0)chosenIndex=quiz._order[Number(chosenIndex)]??chosenIndex;
  const target=quizBank.find(q=>String(q.id)===String(quiz.id));
  const wrongChoiceKey=!isCorrect?(chosenIndex===-1?'시간 초과':String(Number(chosenIndex)+1)):null;
  if(target){
@@ -1357,7 +2140,7 @@ function updateQuizOptionInputs(isEdit=false){
  for(let i=0;i<4;i++){const input=$(prefix+i);if(!input)continue;const active=i<count;input.classList.toggle('hidden',!active);input.disabled=!active;input.required=active;if(!active)input.value='';input.placeholder=count===2?(i===0?'O (맞다) 보기':i===1?'X (아니다) 보기':`${i+1}번 보기`):`${i+1}번 보기`;}
  const previous=Number(answer.value)||0;answer.innerHTML='';for(let i=0;i<count;i++){const option=document.createElement('option');option.value=String(i);option.textContent=`${i+1}번`;answer.appendChild(option)}answer.value=String(Math.min(previous,count-1));
 }
-$('quiz-form').addEventListener('submit',async e=>{e.preventDefault();if(window.quizIdentityReady)await window.quizIdentityReady;const count=Number($('quiz-option-count').value),q={id:Date.now(),ownerUid:getCurrentAnonymousUserId(),author:$('quiz-author').value.trim(),category:$('quiz-category').value,difficulty:$('quiz-difficulty').value,question:$('quiz-question').value.trim(),options:Array.from({length:count},(_,i)=>$('opt-'+i).value.trim()),answer:Number($('quiz-answer').value),explanation:$('quiz-explanation').value.trim()};if(!q.author){alert('작성자 이름을 입력해 주세요.');return}quizBank.unshift(q);saveQuizzesToStorage();renderQuizList();try{if(window.addQuizToCloud){await window.addQuizToCloud(q);setCloudStatus('☁️ 실시간 공유 중','bg-emerald-100 text-emerald-900 border-emerald-300')}}catch(err){console.error('퀴즈 서버 저장 실패:',err);setCloudStatus('⚠️ 서버 저장 실패','bg-rose-100 text-rose-900 border-rose-300');alert('문제는 이 컴퓨터에 임시 저장했지만 공용 서버 저장에는 실패했습니다. Firebase 설정과 보안 규칙을 확인해 주세요.')}['quiz-author','quiz-question','opt-0','opt-1','opt-2','opt-3','quiz-explanation'].forEach(id=>$(id).value='');$('quiz-option-count').value='4';updateQuizOptionInputs();playSound('correct')});
+$('quiz-form').addEventListener('submit',async e=>{e.preventDefault();if(window.quizIdentityReady)await window.quizIdentityReady;const count=Number($('quiz-option-count').value),q={id:Date.now(),ownerUid:getCurrentAnonymousUserId(),author:$('quiz-author').value.trim(),category:$('quiz-category').value,difficulty:$('quiz-difficulty').value,timeLimit:Number($('quiz-time-limit').value),question:$('quiz-question').value.trim(),options:Array.from({length:count},(_,i)=>$('opt-'+i).value.trim()),answer:Number($('quiz-answer').value),explanation:$('quiz-explanation').value.trim()};if(!q.author){alert('작성자 이름을 입력해 주세요.');return}quizBank.unshift(q);saveQuizzesToStorage();renderQuizList();try{if(window.addQuizToCloud){await window.addQuizToCloud(q);setCloudStatus('☁️ 실시간 공유 중','bg-emerald-100 text-emerald-900 border-emerald-300')}}catch(err){console.error('퀴즈 서버 저장 실패:',err);setCloudStatus('⚠️ 서버 저장 실패','bg-rose-100 text-rose-900 border-rose-300');alert('문제는 이 컴퓨터에 임시 저장했지만 공용 서버 저장에는 실패했습니다. Firebase 설정과 보안 규칙을 확인해 주세요.')}['quiz-author','quiz-question','opt-0','opt-1','opt-2','opt-3','quiz-explanation'].forEach(id=>$(id).value='');$('quiz-option-count').value='4';updateQuizOptionInputs();playSound('correct')});
 updateQuizOptionInputs();
 
 function getGameQuizzes(){
@@ -1393,7 +2176,7 @@ function updateGameCategoryCount(){
  const select=$('game-category-filter');if(!select)return;selectedGameCategory=select.value;
  const count=getGameQuizzes().length;$('game-category-count').textContent=selectedGameCategory==='all'?`전체 ${count}개 문제가 출제됩니다.`:`선택 영역의 문제 ${count}개가 출제됩니다.`;
 }
-function setupPlayerSetupInputs(){const box=$('player-names-input');box.innerHTML='';for(let i=2;i<=4;i++)$('pcount-'+i).className='pixel-btn px-4 py-2 rounded-lg font-bold '+(i===numPlayers?'bg-purple-300':'bg-white');for(let i=0;i<numPlayers;i++){const d=document.createElement('label');d.className='text-xs font-bold';d.innerHTML=`${PLAYER_AVATARS[i]} ${i+1}팀 이름<input id="player-name-${i}" value="${PLAYER_NAMES_DEFAULT[i]}" class="mt-1 w-full border border-pink-200 rounded p-2 text-xs">`;box.appendChild(d)}}
+function setupPlayerSetupInputs(){const box=$('player-names-input');box.innerHTML='';for(let i=2;i<=4;i++)$('pcount-'+i).className='pixel-btn px-4 py-2 rounded-lg font-bold '+(i===numPlayers?'bg-purple-300':'bg-white');for(let i=0;i<numPlayers;i++){const d=document.createElement('label');d.className='text-xs font-bold';d.innerHTML=`<span class="setup-team">${pawnSvg(PLAYER_COLORS[i],'pawn-inline')} ${i+1}팀 이름</span><input id="player-name-${i}" value="${PLAYER_NAMES_DEFAULT[i]}" class="mt-1 w-full border border-pink-200 rounded p-2 text-xs">`;box.appendChild(d)}}
 function setPlayerCount(n){numPlayers=n;setupPlayerSetupInputs()}
 function initBoardMap(){
  const traps={5:{kind:'slime',label:'슬라임',icon:'🟢',bg:'bg-green-200 text-green-950'},8:{kind:'bomb',label:'시간 폭탄',icon:'💣',bg:'bg-rose-200 text-rose-950'},14:{kind:'slime',label:'슬라임',icon:'🟢',bg:'bg-green-200 text-green-950'},17:{kind:'goblin',label:'도깨비 소굴',icon:'👹',bg:'bg-purple-200 text-purple-950'},22:{kind:'bomb',label:'시간 폭탄',icon:'💣',bg:'bg-rose-200 text-rose-950'},19:{kind:'thief',label:'도둑 요정',icon:'🧚',bg:'bg-fuchsia-200 text-fuchsia-950'},26:{kind:'goblin',label:'도깨비 소굴',icon:'👹',bg:'bg-purple-200 text-purple-950'},27:{kind:'portal',label:'차원 포털',icon:'🌀',bg:'bg-indigo-200 text-indigo-950'}};
@@ -1407,12 +2190,13 @@ function startBoardGame(){
  if(!available.length){alert('선택한 문법 영역에 등록된 문제가 없습니다. 다른 영역을 선택하거나 문제를 먼저 등록해 주세요.');return}
  gameFinished=false;clearSavedGameProgress();usedQuizIdsThisGame=[];lastSelectedQuizId=null;lastQuizResult=null;pendingMoveSteps=null;currentGamePhase='turn';portalArrivalCheckpoint=false;thiefQuizPassed=false;
  players=Array.from({length:numPlayers},(_,i)=>({id:i,eliminated:false,name:$('player-name-'+i).value.trim()||PLAYER_NAMES_DEFAULT[i],avatar:PLAYER_AVATARS[i],color:PLAYER_COLORS[i],pos:0,correctCount:0,wrongCount:0,answeredCount:0,wrongAnswers:[],categoryStats:{},slimeTrapped:false}));
- currentTurnIndex=0;isDiceRolling=false;selectedOptionIndex=null;currentEventType='normal';goblinTournament=null;$('dice-visual').textContent='🎲';$('roll-btn').disabled=false;initBoardMap();$('game-setup-panel').classList.add('hidden');$('game-setup-panel').style.display='none';$('game-play-panel').classList.remove('hidden');$('game-play-panel').style.display='grid';renderBoard();updateTurnUI();updateScoreboard();saveGameProgress('turn')
+ currentTurnIndex=0;isDiceRolling=false;selectedOptionIndex=null;currentEventType='normal';goblinTournament=null;$('roll-btn').disabled=false;initBoardMap();$('game-setup-panel').classList.add('hidden');$('game-setup-panel').style.display='none';$('game-play-panel').classList.remove('hidden');$('game-play-panel').style.display='grid';renderBoard();updateTurnUI();updateScoreboard();saveGameProgress('turn')
 }
 function confirmRestartGame(){
  resetGameToSetup();
 }
 function resetGameToSetup(){
+ setTimeout(renderPendingReviewCard,0);
  finalMissionState=null;finalMissionSelectedIndex=null;hideModal('final-mission-modal');
  if(diceInterval!==null){window.clearInterval(diceInterval);diceInterval=null;}
  if(actionTimeout!==null){window.clearTimeout(actionTimeout);actionTimeout=null;}
@@ -1432,7 +2216,8 @@ function resetGameToSetup(){
  const timer=$('trap-timer');
  if(timer){timer.classList.add('hidden');timer.classList.remove('timer-pulse');timer.textContent='⏱️ 20초';}
  const dice=$('dice-visual');
- if(dice){dice.classList.remove('animate-dice');dice.textContent='🎲';}
+ if(dice){dice.classList.remove('rolling');}
+ walkToken++;pawnMoving=false;Object.keys(walkPos).forEach(k=>delete walkPos[k]);
  const roll=$('roll-btn');if(roll)roll.disabled=false;
  const score=$('scoreboard');if(score)score.innerHTML='';
  const setup=$('game-setup-panel');
@@ -1442,28 +2227,136 @@ function resetGameToSetup(){
  setupPlayerSetupInputs();
  updatePlayerPawnsOnBoard();
 }
-function renderBoard(){const grid=$('board-grid');grid.innerHTML='';boardMap.forEach((t,i)=>{const el=document.createElement('div');el.className=`pixel-board-tile ${t.bg} p-1.5 rounded flex flex-col justify-between items-center text-center`;el.innerHTML=`<div class="w-full flex justify-between text-[10px] font-bold"><span>#${i}</span><span>${t.icon}</span></div><div class="tile-label text-[11px] font-bold my-1">${t.label}</div><div id="tile-pawns-${i}" class="flex flex-wrap gap-1 justify-center min-h-6"></div>`;grid.appendChild(el)});updatePlayerPawnsOnBoard()}
-function updatePlayerPawnsOnBoard(){for(let i=0;i<BOARD_TILES_COUNT;i++){const e=$('tile-pawns-'+i);if(e)e.innerHTML=''}players.forEach(p=>{const e=$('tile-pawns-'+p.pos);if(e){const s=document.createElement('span');s.className='text-base animate-pulse';s.textContent=p.avatar;s.title=p.name;e.appendChild(s)}})}
-function updateTurnUI(){if(!players.length)return;const p=players[currentTurnIndex];$('turn-avatar').textContent=p.avatar;$('turn-name').textContent=p.name;$('turn-name').style.color=p.color;$('turn-pos').textContent=`현재 위치: ${p.pos}번 칸 (${boardMap[p.pos].label})`+(p.slimeTrapped?' · 🟢 슬라임에 붙잡힘':'');$('roll-btn').disabled=isDiceRolling}
-function updateScoreboard(){const box=$('scoreboard');box.innerHTML='';players.forEach((p,i)=>{const d=document.createElement('div');d.className=`p-2 rounded-lg border flex justify-between items-center text-xs ${i===currentTurnIndex?'bg-pink-100 border-pink-400 font-bold':'bg-slate-50 border-slate-200'}`;d.innerHTML=`<span>${p.avatar} <b style="color:${p.color}">${escapeHtml(p.name)}</b> ${i===currentTurnIndex?'👈':''}${p.slimeTrapped?' 🟢':''}</span><span class="text-right"><b>${p.pos}번 칸</b><br><small>정답 ${p.correctCount}개</small></span>`;box.appendChild(d)})}
-function getDiceEmoji(v){return ['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣'][v-1]}
-function playSound(type){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const c=new C(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);const now=c.currentTime;o.type=type==='wrong'?'sawtooth':'square';const seq=type==='correct'?[523,659,784]:type==='win'?[440,554,659,880]:type==='wrong'?[200,140]:[300,180];seq.forEach((f,i)=>o.frequency.setValueAtTime(f,now+i*.09));g.gain.setValueAtTime(.08,now);g.gain.exponentialRampToValueAtTime(.001,now+seq.length*.1);o.start(now);o.stop(now+seq.length*.1);setTimeout(()=>c.close(),800)}catch(e){}}
+/* ===================== 테이블 위 보드게임: 게임판·말·주사위·소리 ===================== */
+const BOARD_W=1000,BOARD_H=680;let boardSpaces=[];
+// 출발(왼쪽 아래)에서 보물섬(오른쪽 위)까지 굽이굽이 이어지는 길. 31칸은 이 곡선 위에 같은 간격으로 놓입니다.
+const BOARD_ROUTE='M 82 588 C 180 625, 262 556, 362 584 S 560 618, 662 586 S 842 556, 884 522 C 934 482, 916 432, 852 424 C 752 412, 700 452, 600 440 S 420 398, 320 434 S 146 452, 116 398 C 88 348, 124 298, 204 290 C 304 280, 362 250, 462 270 S 626 300, 704 258 S 812 168, 884 146';
+// ── 아기자기 캐릭터 게임판: 민트 들판, 하얀 길, 둥근 네모 칸, 표정 있는 함정 친구들 ──
+const INK='#2d6a57',INK_DARK='#1f3a2e';
+const TILE_CYCLE=['#ffd166','#9ad0f5','#f7a8c4','#b8e986'];
+const TRAP_COLOR={slime:'#7ad08a',bomb:'#ff8f8f',goblin:'#b089e6',thief:'#ffa6d0',portal:'#6cc4f0'};
+function seededRandom(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function faceSvg(x,y,s,ink=INK_DARK,blush='#ff9fb8'){return `<circle cx="${x-s*.32}" cy="${y}" r="${s*.12}" fill="${ink}"/><circle cx="${x+s*.32}" cy="${y}" r="${s*.12}" fill="${ink}"/><circle cx="${x-s*.28}" cy="${y-s*.05}" r="${s*.045}" fill="#fff"/><circle cx="${x+s*.36}" cy="${y-s*.05}" r="${s*.045}" fill="#fff"/>`+(blush?`<ellipse cx="${x-s*.56}" cy="${y+s*.2}" rx="${s*.14}" ry="${s*.08}" fill="${blush}" opacity=".85"/><ellipse cx="${x+s*.56}" cy="${y+s*.2}" rx="${s*.14}" ry="${s*.08}" fill="${blush}" opacity=".85"/>`:'')+`<path d="M${x-s*.12} ${y+s*.2} q ${s*.12} ${s*.14} ${s*.24} 0" fill="none" stroke="${ink}" stroke-width="${s*.08}" stroke-linecap="round"/>`}
+// 함정 친구 캐릭터 (x,y 중심, s 크기)
+function critterSvg(type,x,y,s){const st=`stroke="${INK}" stroke-width="${(s*.11).toFixed(1)}" stroke-linejoin="round"`,c=TRAP_COLOR[type];
+ if(type==='slime')return `<path d="M${x-s} ${y+s*.75} Q ${x-s*1.05} ${y-s*.85} ${x} ${y-s*.9} Q ${x+s*1.05} ${y-s*.85} ${x+s} ${y+s*.75} Q ${x} ${y+s*.95} ${x-s} ${y+s*.75} Z" fill="${c}" ${st}/><ellipse cx="${x-s*.42}" cy="${y-s*.45}" rx="${s*.2}" ry="${s*.11}" fill="#fff" opacity=".65"/>`+faceSvg(x,y+s*.08,s);
+ if(type==='bomb')return `<path d="M${x+s*.4} ${y-s*.7} q ${s*.3} ${-s*.5} ${s*.7} ${-s*.35}" fill="none" stroke="#8a6a4a" stroke-width="${s*.14}" stroke-linecap="round"/><path d="M${x+s*1.12} ${y-s*1.4} l ${s*.1} ${s*.22} ${s*.24} ${s*.04} -${s*.18} ${s*.16} ${s*.06} ${s*.24} -${s*.22} -${s*.12} -${s*.22} ${s*.12} ${s*.06} -${s*.24} -${s*.18} -${s*.16} ${s*.24} -${s*.04} z" fill="#ffd166" stroke="#e0a11b" stroke-width="1"/><circle cx="${x}" cy="${y}" r="${s*.88}" fill="${c}" ${st}/><ellipse cx="${x-s*.38}" cy="${y-s*.38}" rx="${s*.2}" ry="${s*.11}" fill="#fff" opacity=".6"/>`+faceSvg(x,y+s*.1,s*.85);
+ if(type==='goblin')return `<path d="M${x-s*.68} ${y-s*.42} L ${x-s*.52} ${y-s*1.18} L ${x-s*.14} ${y-s*.66} Z M${x+s*.68} ${y-s*.42} L ${x+s*.52} ${y-s*1.18} L ${x+s*.14} ${y-s*.66} Z" fill="#ffe08a" ${st}/><circle cx="${x}" cy="${y}" r="${s*.88}" fill="${c}" ${st}/>`+faceSvg(x,y+s*.05,s*.85)+`<path d="M${x-s*.3} ${y+s*.44} l ${s*.1} ${s*.17} l ${s*.1} ${-s*.17} Z" fill="#fff"/>`;
+ if(type==='thief')return `<ellipse cx="${x-s*.66}" cy="${y-s*.22}" rx="${s*.48}" ry="${s*.7}" transform="rotate(-25 ${x-s*.66} ${y-s*.22})" fill="#e6f6ff" ${st}/><ellipse cx="${x+s*.66}" cy="${y-s*.22}" rx="${s*.48}" ry="${s*.7}" transform="rotate(25 ${x+s*.66} ${y-s*.22})" fill="#e6f6ff" ${st}/><circle cx="${x}" cy="${y+s*.08}" r="${s*.66}" fill="${c}" ${st}/><path d="M${x-s*.6} ${y-s*.2} Q ${x} ${y-s*1.15} ${x+s*.6} ${y-s*.2} Z" fill="#8a5bd6" ${st}/><circle cx="${x}" cy="${y-s*.86}" r="${s*.13}" fill="#ffd166"/>`+faceSvg(x,y+s*.16,s*.62);
+ if(type==='portal')return `<circle cx="${x}" cy="${y}" r="${s*.95}" fill="${c}" ${st}/><circle cx="${x}" cy="${y}" r="${s*.64}" fill="none" stroke="#fff" stroke-width="${s*.13}" opacity=".9"/><path d="M${x} ${y} m ${-s*.32} 0 a ${s*.32} ${s*.32} 0 1 1 ${s*.32} ${s*.32}" fill="none" stroke="#fff" stroke-width="${s*.13}" stroke-linecap="round"/><path d="M${x+s*.9} ${y-s*.9} l ${s*.08} ${s*.18} ${s*.18} ${s*.08} -${s*.18} ${s*.08} -${s*.08} ${s*.18} -${s*.08} -${s*.18} -${s*.18} -${s*.08} ${s*.18} -${s*.08} z" fill="#fff"/>`;
+ return ''}
+function chestSvg(x,y,s){return `<rect x="${x-s}" y="${y-s*.15}" width="${s*2}" height="${s*1.05}" rx="${s*.14}" fill="#e09a4f" stroke="${INK}" stroke-width="${s*.11}"/><path d="M${x-s} ${y-s*.1} Q ${x-s} ${y-s*.95} ${x} ${y-s*.95} Q ${x+s} ${y-s*.95} ${x+s} ${y-s*.1} Z" fill="#f2b56b" stroke="${INK}" stroke-width="${s*.11}"/><rect x="${x-s*.22}" y="${y-s*.3}" width="${s*.44}" height="${s*.5}" rx="${s*.08}" fill="#ffe27a" stroke="${INK}" stroke-width="${s*.07}"/><path d="M${x} ${y-s*.95} q ${-s*.62} ${-s*.52} ${-s*.62} 0 q ${s*.3} ${s*.26} ${s*.62} 0 q ${s*.62} ${-s*.52} ${s*.62} 0 q ${-s*.3} ${s*.26} ${-s*.62} 0" fill="#ff7b7b" stroke="${INK}" stroke-width="${s*.07}"/>`}
+// 팀 말: 새싹이 난 동글이 캐릭터 (팀 색)
+function pawnSvg(color,cls='pawn-svg'){return `<svg class="${cls}" viewBox="0 0 40 52" aria-hidden="true"><ellipse cx="20" cy="48" rx="13" ry="3.6" fill="rgba(20,60,45,.25)"/><path d="M20 15 q -1 -6 -6 -8 q 1 6 6 8 q 1 -7 7 -9 q -1 7 -7 9" fill="#6fcf7f" stroke="#2d6a57" stroke-width="1.4" stroke-linejoin="round"/><ellipse cx="20" cy="32" rx="16" ry="15.5" fill="${color}" stroke="#fff" stroke-width="3"/><ellipse cx="13.5" cy="24" rx="4" ry="2.4" fill="#fff" opacity=".45"/><ellipse cx="14.5" cy="32" rx="2.6" ry="3.2" fill="#fff"/><ellipse cx="25.5" cy="32" rx="2.6" ry="3.2" fill="#fff"/><circle cx="15" cy="32.8" r="1.5" fill="#1f2a2e"/><circle cx="26" cy="32.8" r="1.5" fill="#1f2a2e"/><ellipse cx="10.5" cy="37.5" rx="2.6" ry="1.5" fill="#fff" opacity=".45"/><ellipse cx="29.5" cy="37.5" rx="2.6" ry="1.5" fill="#fff" opacity=".45"/><path d="M18 38 q 2 2 4 0" fill="none" stroke="#1f2a2e" stroke-width="1.4" stroke-linecap="round"/></svg>`}
+function iconSvg(name,cls='icon-svg'){return `<svg class="${cls}" aria-hidden="true"><use href="#ico-${name}"/></svg>`}
+function decoSvg(kind,x,y,s,rnd){const X=x.toFixed(0),Y=y.toFixed(0),S=s.toFixed(2);
+ if(kind==='tree')return `<g transform="translate(${X} ${Y}) scale(${S})"><ellipse cy="20" rx="14" ry="4" fill="rgba(20,80,60,.15)"/><rect x="-3.5" y="4" width="7" height="16" rx="3.5" fill="#a5714a" stroke="${INK}" stroke-width="2"/><circle r="17" fill="#5fc27a" stroke="${INK}" stroke-width="2.6"/><circle cx="-6" cy="-6" r="5" fill="#9ee6ad"/></g>`;
+ if(kind==='bush')return `<g transform="translate(${X} ${Y}) scale(${S})"><path d="M-20 8 a10 10 0 0 1 8 -14 a12 12 0 0 1 22 0 a10 10 0 0 1 10 14 z" fill="#74cf8a" stroke="${INK}" stroke-width="2.4"/><circle cx="-4" cy="-1" r="2.6" fill="#ff8fab"/><circle cx="8" cy="2" r="2.6" fill="#ffd166"/></g>`;
+ if(kind==='mush')return `<g transform="translate(${X} ${Y}) scale(${S})"><rect x="-4" y="-2" width="8" height="14" rx="3" fill="#fff6e6" stroke="${INK}" stroke-width="2.2"/><path d="M-15 0 Q 0 -24 15 0 Z" fill="#ff7b7b" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="-5" cy="-7" r="2.6" fill="#fff"/><circle cx="5" cy="-4" r="2" fill="#fff"/></g>`;
+ if(kind==='flower')return `<g transform="translate(${X} ${Y}) scale(${S})"><path d="M0 4 v10" stroke="${INK}" stroke-width="2"/>${[0,72,144,216,288].map(a=>`<circle cx="${(Math.cos(a*Math.PI/180)*6).toFixed(1)}" cy="${(Math.sin(a*Math.PI/180)*6).toFixed(1)}" r="4.6" fill="${rnd()>.5?'#ffa6d0':'#9ad0f5'}"/>`).join('')}<circle r="3.6" fill="#ffd166"/></g>`;
+ return `<g transform="translate(${X} ${Y}) scale(${S})"><path d="M0 -12 l 3.6 7.4 8.2 1.2 -6 5.8 1.4 8.2 -7.2 -3.8 -7.2 3.8 1.4 -8.2 -6 -5.8 8.2 -1.2 z" fill="#ffd166" stroke="#d9a22a" stroke-width="1.6" stroke-linejoin="round"/></g>`}
+function renderBoard(){
+ const host=$('board-grid');if(!host)return;
+ host.innerHTML=`<div class="board-frame"><div class="board-print"><svg class="board-svg" viewBox="0 0 ${BOARD_W} ${BOARD_H}" role="img" aria-label="문법 탐험대 게임판"><path id="board-route" d="${BOARD_ROUTE}" fill="none"/></svg><div id="token-layer" class="token-layer"></div></div></div>`;
+ const svg=host.querySelector('svg'),route=svg.querySelector('#board-route'),L=route.getTotalLength();
+ boardSpaces=boardMap.map((_,i)=>{const pt=route.getPointAtLength(L*i/(boardMap.length-1));return{x:pt.x,y:pt.y}});
+ const samples=[];for(let d=0;d<=L;d+=16){const pt=route.getPointAtLength(d);samples.push([pt.x,pt.y])}
+ const goal=boardSpaces[boardSpaces.length-1],start=boardSpaces[0];
+ const near=(x,y,list,r)=>list.some(([a,b])=>(a-x)*(a-x)+(b-y)*(b-y)<r*r);
+ const placed=[];
+ const blocked=(x,y)=>near(x,y,samples,56)||near(x,y,boardSpaces.map(p=>[p.x,p.y]),76)||(x<410&&y<130)||(Math.hypot(x-goal.x,y-goal.y)<130)||near(x,y,placed,40)||x<22||x>BOARD_W-22||y<22||y>BOARD_H-18;
+ const rnd=seededRandom(1201);let parts='';
+ // 바탕: 민트 들판 + 연한 풀밭 얼룩
+ parts+=`<rect width="${BOARD_W}" height="${BOARD_H}" fill="#d8f2e6"/>`;
+ [[200,190,150,70],[560,170,130,52],[250,380,190,62],[720,350,170,62],[480,520,210,52],[150,620,120,40],[840,630,150,44]].forEach(([x,y,rx,ry])=>{parts+=`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#c4ebd7"/>`});
+ // 보물섬: 하늘색 바다 + 모래섬 + 야자수
+ parts+=`<g transform="translate(${goal.x.toFixed(0)} ${goal.y.toFixed(0)})"><circle r="124" fill="#9fdcf5"/><path d="M-96 46q9-7 18 0t18 0M58 78q9-7 18 0t18 0M-70-78q9-7 18 0t18 0M70-60q9-7 18 0t18 0" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/><ellipse rx="76" ry="62" fill="#ffe7a3" stroke="${INK}" stroke-width="3.5"/><g transform="translate(50 -30)"><path d="M0 30q-4-24 4-44" stroke="#a5714a" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M4-14q-22-9-32 6q16-3 32-6zm0 0q22-11 34 4q-18-2-34-4zm0 0q-6-20 6-28q-2 16-6 28z" fill="#5fc27a" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/></g></g>`;
+ // 출발 마을: 동글동글한 집 두 채
+ parts+=`<g transform="translate(${(start.x+44).toFixed(0)} ${(start.y-88).toFixed(0)})"><ellipse cy="24" rx="58" ry="10" fill="rgba(20,80,60,.15)"/><g transform="translate(-24 0)"><rect x="-16" y="0" width="32" height="24" rx="5" fill="#fff6e6" stroke="${INK}" stroke-width="2.6"/><path d="M-21 3 Q 0 -24 21 3 Z" fill="#ff7b7b" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/><rect x="-5" y="10" width="10" height="14" rx="5" fill="#ffd166" stroke="${INK}" stroke-width="2"/></g><g transform="translate(20 6) scale(.8)"><rect x="-16" y="0" width="32" height="24" rx="5" fill="#fff6e6" stroke="${INK}" stroke-width="2.6"/><path d="M-21 3 Q 0 -24 21 3 Z" fill="#9ad0f5" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/><rect x="-5" y="10" width="10" height="14" rx="5" fill="#f7a8c4" stroke="${INK}" stroke-width="2"/></g></g>`;
+ // 나무·덤불·버섯·꽃·별
+ for(let y=60;y<BOARD_H-10;y+=46){for(let x=30;x<BOARD_W-20;x+=50){const jx=x+(rnd()-.5)*28,jy=y+(rnd()-.5)*26;const roll=rnd();if(roll>.5||blocked(jx,jy))continue;placed.push([jx,jy]);const k=rnd();parts+=decoSvg(k<.38?'tree':k<.58?'bush':k<.72?'mush':k<.88?'flower':'star',jx,jy,.85+rnd()*.35,rnd)}}
+ // 길: 진한 테두리 + 하얀 길 + 연한 가운데 점선
+ parts+=`<path d="${BOARD_ROUTE}" fill="none" stroke="${INK}" stroke-width="70" stroke-linecap="round" stroke-linejoin="round"/><path d="${BOARD_ROUTE}" fill="none" stroke="#ffffff" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>`;
+ // 칸
+ boardMap.forEach((t,i)=>{const p=boardSpaces[i],key=t.kind||t.type,big=t.type==='start'||t.type==='goal',h=big?40:30,rx=big?22:16;
+  let fill=TILE_CYCLE[i%4];if(t.type==='start')fill='#ff7b7b';else if(t.type==='goal')fill='#ffd166';else if(t.kind)fill='#ffffff';
+  let s=`<g class="space" data-type="${t.type}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"><title>${i}번 칸 · ${escapeHtml(t.label)}</title><rect x="${-h}" y="${-h+5}" width="${h*2}" height="${h*2}" rx="${rx}" fill="${INK}" opacity=".9"/><rect x="${-h}" y="${-h}" width="${h*2}" height="${h*2}" rx="${rx}" fill="${fill}" stroke="${INK}" stroke-width="3.5"/><rect x="${-h+7}" y="${-h+6}" width="${h*.7}" height="6" rx="3" fill="#fff" opacity=".55"/>`;
+  if(t.type==='quiz'){s+=`<text class="sp-num" y="11" text-anchor="middle">${i}</text>`}
+  else if(t.type==='start'){s+=`<text class="sp-start" y="10" text-anchor="middle">출발</text>`}
+  else if(t.type==='goal'){s+=chestSvg(0,6,22)+`<text class="sp-label" y="${h+28}" text-anchor="middle">보물섬</text>`}
+  else{s+=critterSvg(key,0,3,22);
+   s+=`<g transform="translate(${-h+2} ${-h+2})"><circle r="13" fill="#fff" stroke="${INK}" stroke-width="2.6"/><text class="sp-badge" y="5" text-anchor="middle">${i}</text></g>`;
+   s+=`<text class="sp-label" y="${h+27}" text-anchor="middle">${escapeHtml(t.label)}</text>`}
+  parts+=s+'</g>'});
+ // 로고 간판
+ parts+=`<g transform="translate(34 24)"><rect y="6" width="362" height="92" rx="32" fill="${INK}"/><rect width="362" height="92" rx="32" fill="#fff" stroke="${INK}" stroke-width="4"/>${critterSvg('slime',52,50,22)}<text class="board-logo" x="214" y="56" text-anchor="middle">문법 탐험대</text><text class="board-logo-sub" x="214" y="79" text-anchor="middle">중1 국어 문법 보드게임</text></g>`;
+ svg.insertAdjacentHTML('beforeend',parts);
+ updatePlayerPawnsOnBoard();
+}
+// 말 토큰: 판 위에 따로 떠 있는 층에 두고, 칸 좌표로 옮깁니다(이동은 한 칸씩 콩콩).
+const walkPos={};let walkToken=0,pawnMoving=false;
+const TOKEN_OFFSETS=[[[0,0]],[[-1.7,0],[1.7,0]],[[-2,.5],[2,.5],[0,-1.2]],[[-1.9,-.9],[1.9,-.9],[-1.9,1],[1.9,1]]];
+function updatePlayerPawnsOnBoard(hopId){
+ const layer=$('token-layer');if(!layer)return;
+ const groups={};players.forEach(p=>{const pos=walkPos[p.id]??p.pos;(groups[pos]=groups[pos]||[]).push(p)});
+ const live=new Set();
+ players.forEach((p,idx)=>{
+  let el=layer.querySelector(`.token[data-pid="${p.id}"]`);
+  if(!el){el=document.createElement('div');el.className='token';el.dataset.pid=p.id;el.innerHTML=`<div class="token-body">${pawnSvg(p.color)}</div>`;layer.appendChild(el)}
+  live.add(String(p.id));
+  const pos=walkPos[p.id]??p.pos,g=groups[pos],off=TOKEN_OFFSETS[Math.min(g.length,4)-1][Math.min(g.indexOf(p),3)],pt=boardSpaces[pos]||{x:0,y:0};
+  el.style.left=(pt.x/BOARD_W*100)+'%';el.style.top=(pt.y/BOARD_H*100)+'%';
+  el.style.setProperty('--dx',off[0]+'cqw');el.style.setProperty('--dy',off[1]+'cqw');el.style.setProperty('--team',p.color);
+  const current=idx===currentTurnIndex;el.classList.toggle('is-current',current);el.style.zIndex=String(Math.round(pt.y+off[1]*10)+(current?1000:0));el.title=p.name;
+  if(hopId===p.id){el.classList.remove('hop');void el.offsetWidth;el.classList.add('hop')}
+ });
+ layer.querySelectorAll('.token').forEach(el=>{if(!live.has(el.dataset.pid))el.remove()});
+}
+function animatePawnWalk(p,from,to){
+ const id=++walkToken;pawnMoving=true;walkPos[p.id]=from;updatePlayerPawnsOnBoard();
+ return new Promise(resolve=>{
+  let cur=from;const dir=to>=from?1:-1;
+  const step=()=>{
+   if(id!==walkToken){resolve();return}
+   if(cur===to){delete walkPos[p.id];pawnMoving=false;updatePlayerPawnsOnBoard();const rb=$('roll-btn');if(rb)rb.disabled=isDiceRolling;resolve();return}
+   cur+=dir;walkPos[p.id]=cur;updatePlayerPawnsOnBoard(p.id);playSound('step');setTimeout(step,290);
+  };
+  setTimeout(step,150);
+ });
+}
+function updateTurnUI(){if(!players.length)return;const p=players[currentTurnIndex];$('turn-avatar').innerHTML=pawnSvg(p.color);$('turn-name').textContent=p.name;$('turn-name').style.color=p.color;const card=$('turn-card');if(card)card.style.setProperty('--team',p.color);$('turn-pos').textContent=`현재 위치: ${p.pos}번 칸 (${boardMap[p.pos].label})`+(p.slimeTrapped?' · 슬라임에 붙잡힘':'');$('roll-btn').disabled=isDiceRolling||pawnMoving;updatePlayerPawnsOnBoard()}
+function updateScoreboard(){const box=$('scoreboard');box.innerHTML='';players.forEach((p,i)=>{const d=document.createElement('div');const current=i===currentTurnIndex;d.className='score-row'+(current?' is-current':'');d.style.setProperty('--team',p.color);const pct=Math.round(Math.min(100,p.pos/GOAL_POSITION*100));d.innerHTML=`<span class="score-avatar">${pawnSvg(p.color)}</span><span class="score-name">${escapeHtml(p.name)}${p.slimeTrapped?' <em class="mat-flag">슬라임</em>':''}</span><span class="score-pos">${p.pos}<small>/${GOAL_POSITION}칸</small></span><span class="score-bar"><i style="width:${pct}%"></i></span><span class="score-correct">정답 ${p.correctCount}개</span>${current?`<span class="first-token" title="지금 차례">${iconSvg('star')}</span>`:''}`;box.appendChild(d)})}
+// 입체 주사위
+const DICE_ROT={1:[0,0],2:[-90,0],3:[0,-90],4:[0,90],5:[90,0],6:[0,180]};const DICE_PIPS={1:[5],2:[1,9],3:[1,5,9],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]};
+let diceSpin={x:-20,y:25};
+function buildDice(){const cube=$('dice-cube');if(!cube||cube.childElementCount)return;cube.innerHTML=[1,2,3,4,5,6].map(v=>`<div class="dice-face f${v}">${Array.from({length:9},(_,k)=>`<i class="${DICE_PIPS[v].includes(k+1)?'pip':''}"></i>`).join('')}</div>`).join('');cube.style.transform=`rotateX(${diceSpin.x}deg) rotateY(${diceSpin.y}deg)`}
+function showDiceValue(v){const cube=$('dice-cube');if(!cube)return;const[tx,ty]=DICE_ROT[v]||[0,0];diceSpin.x=(Math.floor(diceSpin.x/360)+2+Math.floor(Math.random()*2))*360+tx;diceSpin.y=(Math.floor(diceSpin.y/360)+2+Math.floor(Math.random()*2))*360+ty;cube.style.transform=`rotateX(${diceSpin.x}deg) rotateY(${diceSpin.y}deg)`}
+// 효과음: 주사위 달그락, 말 놓는 소리, 카드 넘기는 소리 (Web Audio로 합성)
+let audioCtx=null;
+function getAudio(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;if(!audioCtx)audioCtx=new C();if(audioCtx.state==='suspended')audioCtx.resume();return audioCtx}catch(e){return null}}
+function noiseBuffer(c,dur){const b=c.createBuffer(1,Math.max(1,Math.floor(c.sampleRate*dur)),c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b}
+function sfxTone(c,t,freq,dur,type,vol,endFreq){const o=c.createOscillator(),g=c.createGain();o.type=type||'triangle';o.frequency.setValueAtTime(freq,t);if(endFreq)o.frequency.exponentialRampToValueAtTime(endFreq,t+dur);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol||.12,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+dur+.03)}
+function sfxKnock(c,t,freq,dur,vol,q){const s=c.createBufferSource();s.buffer=noiseBuffer(c,dur);const f=c.createBiquadFilter();f.type='bandpass';f.frequency.value=freq;f.Q.value=q||5;const g=c.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(f);f.connect(g);g.connect(c.destination);s.start(t);s.stop(t+dur)}
+function playSound(type){try{const c=getAudio();if(!c)return;const t=c.currentTime+.01;
+ if(type==='dice'){let x=0;for(let i=0;i<10;i++){x+=.04+Math.random()*.07*(1+i*.18);sfxKnock(c,t+x,1300+Math.random()*1800,.045,.22+Math.random()*.2,4)}}
+ else if(type==='step'){sfxKnock(c,t,650,.07,.45,3);sfxTone(c,t,300,.09,'sine',.07,170)}
+ else if(type==='flip'){const s=c.createBufferSource();s.buffer=noiseBuffer(c,.2);const f=c.createBiquadFilter();f.type='highpass';f.frequency.setValueAtTime(700,t);f.frequency.exponentialRampToValueAtTime(4200,t+.16);const g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.2,t+.03);g.gain.exponentialRampToValueAtTime(.0001,t+.19);s.connect(f);f.connect(g);g.connect(c.destination);s.start(t);s.stop(t+.21)}
+ else if(type==='correct'){[523,659,784,1047].forEach((f,i)=>sfxTone(c,t+i*.08,f,.38,'triangle',.12))}
+ else if(type==='wrong'){sfxTone(c,t,220,.26,'triangle',.15,196);sfxTone(c,t+.2,165,.42,'triangle',.15,147)}
+ else if(type==='win'){[523,659,784,659,784,1047].forEach((f,i)=>sfxTone(c,t+i*.13,f,.45,'triangle',.13))}
+ else{sfxKnock(c,t,1200,.05,.3)}
+}catch(e){}}
 function rollDice(){
- if(isDiceRolling||!players.length)return;
+ if(isDiceRolling||pawnMoving||!players.length)return;
  const rollingPlayerIndex=currentTurnIndex;
  const rollingPlayer=players[rollingPlayerIndex];
  if(!rollingPlayer)return;
  isDiceRolling=true;$('roll-btn').disabled=true;
- const dice=$('dice-visual');dice.classList.add('animate-dice');playSound('dice');
+ const tray=$('dice-visual');tray.classList.remove('rolling');void tray.offsetWidth;tray.classList.add('rolling');playSound('dice');
  const rollValue=1+Math.floor(Math.random()*6);
- let n=0;
- diceInterval=setInterval(()=>{
-  dice.textContent=getDiceEmoji(1+Math.floor(Math.random()*6));
-  if(++n>=9){
-   clearInterval(diceInterval);diceInterval=null;dice.classList.remove('animate-dice');
-   dice.textContent=getDiceEmoji(rollValue);
+ showDiceValue(rollValue);
    actionTimeout=setTimeout(()=>{
-    actionTimeout=null;
+    actionTimeout=null;tray.classList.remove('rolling');
     if(!players.includes(rollingPlayer))return;
     preRollPosition=rollingPlayer.pos;
     if(rollingPlayer.slimeTrapped){
@@ -1478,18 +2371,22 @@ function rollDice(){
     }else{
      movePlayer(rollingPlayerIndex,rollValue);
     }
-   },350);
-  }
- },80);
+   },1200);
 }
 function movePlayer(index,steps){
  const p=players[index];if(!p)return;pendingMoveSteps=null;preRollPosition=p.pos;
+ const from=p.pos;
  p.pos=Math.max(0,Math.min(GOAL_POSITION,p.pos+steps));
  isDiceRolling=false;
- if(p.pos===GOAL_POSITION){beginFinalMission(p);return}
- currentGamePhase='arrival';updatePlayerPawnsOnBoard();updateTurnUI();updateScoreboard();saveGameProgress('arrival');
- if(actionTimeout!==null)clearTimeout(actionTimeout);
- actionTimeout=window.setTimeout(()=>{actionTimeout=null;if(players.includes(p))handleTileEvent(p)},450);
+ const reachedGoal=p.pos===GOAL_POSITION;
+ if(!reachedGoal){currentGamePhase='arrival';saveGameProgress('arrival')}
+ walkPos[p.id]=from;pawnMoving=true;updateTurnUI();updateScoreboard();
+ animatePawnWalk(p,from,p.pos).then(()=>{
+  if(!players.includes(p))return;
+  if(reachedGoal){beginFinalMission(p);return}
+  if(actionTimeout!==null)clearTimeout(actionTimeout);
+  actionTimeout=window.setTimeout(()=>{actionTimeout=null;if(players.includes(p))handleTileEvent(p)},250);
+ });
 }
 function handleTileEvent(p){
  const tile=boardMap[p.pos];
@@ -1521,18 +2418,27 @@ function triggerTrapEvent(p,tile){
 function updateAfterMove(p){updatePlayerPawnsOnBoard();updateTurnUI();updateScoreboard();saveGameProgress(currentGamePhase)}
 function openQuizModal(resume=false){
  const pool=getGameQuizzes();if(!pool.length){currentGamePhase='turn';saveGameProgress('turn');showGameNotice('📜 출제할 퀴즈가 없습니다.','선택한 영역에 등록된 문제가 없어 이번 차례를 넘깁니다.',{primaryLabel:'다음 팀으로',onPrimary:()=>{currentEventType='normal';portalArrivalCheckpoint=false;nextTurn()}});return}
- if(!resume||!currentActiveQuiz){currentActiveQuiz=chooseNextGameQuiz();selectedOptionIndex=null;timerLeft=goblinTournament?15:(currentEventType==='bomb'?10:getQuizTimeLimit(currentActiveQuiz))}
+ if(!resume||!currentActiveQuiz){currentActiveQuiz=shuffleQuizView(chooseNextGameQuiz());selectedOptionIndex=null;timerLeft=goblinTournament?15:(currentEventType==='bomb'?10:getQuizTimeLimit(currentActiveQuiz))}
  currentGamePhase='quiz';
+ const cardKind=goblinTournament?'goblin':currentEventType==='bomb'?'bomb':currentEventType==='thief'?'thief':(currentActiveQuiz.category||'기타');$('quiz-modal').dataset.cat=cardKind;const bandUse=$('card-band-use');if(bandUse)bandUse.setAttribute('href','#ico-'+({goblin:'goblin',bomb:'bomb',thief:'fairy'}[cardKind]||'scroll'));
  $('modal-category').textContent=currentEventType==='bomb'?'💣 시간 폭탄 퀴즈':currentEventType==='thief'?'🧚 도둑 요정 퀴즈':currentActiveQuiz.category;
  $('modal-author').textContent=`출제: ${currentActiveQuiz.author}`;$('modal-question').textContent=currentActiveQuiz.question;
- const quizSeconds=goblinTournament?15:(currentEventType==='bomb'?10:getQuizTimeLimit(currentActiveQuiz));$('quiz-heading').textContent=goblinTournament?'[ 도깨비 소굴: 15초 안에 정답을 맞혀라! ]':currentEventType==='bomb'?'[ 시간 폭탄: 10초 안에 정답을 선택하라! ]':`[ ${currentActiveQuiz.difficulty||'기본'} 난이도: ${quizSeconds}초 안에 정답을 선택하라! ]`;
+ const quizSeconds=goblinTournament?15:(currentEventType==='bomb'?10:getQuizTimeLimit(currentActiveQuiz));$('quiz-heading').textContent=goblinTournament?'[ 도깨비 소굴: 15초 안에 정답을 맞혀라! ]':currentEventType==='bomb'?'[ 시간 폭탄: 10초 안에 정답을 선택하라! ]':`[ ${currentActiveQuiz.difficulty||'기본'} 난이도: ${formatQuizTime(quizSeconds)} 안에 정답을 선택하라! ]`;
  const box=$('modal-options');box.innerHTML='';(currentActiveQuiz.options||[]).forEach((opt,i)=>{const b=document.createElement('button');b.className='quiz-option pixel-box-sm bg-pink-50 hover:bg-purple-100 p-3 rounded-xl text-left text-sm flex gap-3 items-center';b.innerHTML=`<b class="w-6 h-6 rounded-full bg-white border border-pink-300 flex items-center justify-center">${i+1}</b><span>${escapeHtml(opt)}</span>`;b.onclick=()=>selectQuizOption(i);box.appendChild(b)});
  $('submit-quiz-btn').disabled=true;$('submit-quiz-btn').className='w-full pixel-btn bg-slate-200 text-slate-400 py-3 font-bold rounded-xl';$('submit-quiz-btn').textContent='정답 제출하기';
  if(resume&&selectedOptionIndex!==null&&selectedOptionIndex>=0&&selectedOptionIndex<(currentActiveQuiz.options||[]).length)selectQuizOption(selectedOptionIndex);
  $('trap-timer').classList.add('hidden');clearInterval(timerInterval);
- showModal('quiz-modal');
- $('trap-timer').textContent='⏱️ '+timerLeft+'초';$('trap-timer').classList.remove('hidden');$('trap-timer').classList.add('timer-pulse');clearInterval(timerInterval);timerInterval=setInterval(()=>{timerLeft--;$('trap-timer').textContent='⏱️ '+timerLeft+'초';saveGameProgress('quiz');if(timerLeft<=0){clearInterval(timerInterval);$('trap-timer').textContent='⏰ 시간 초과!';submitQuizAnswer(true)}},1000);saveGameProgress('quiz');
+ showModal('quiz-modal');playSound('flip');
+ $('trap-timer').textContent='⏱️ '+timerLeft+'초';$('trap-timer').classList.remove('hidden');$('trap-timer').classList.add('timer-pulse');clearInterval(timerInterval);
+ // 카드가 펼쳐지고 문제를 읽기 시작할 여유를 1초 더 준 뒤 시간이 흐릅니다.
+ clearTimeout(quizTimerDelay);const delayToken=++quizTimerToken;
+ quizTimerDelay=setTimeout(()=>{
+  if(delayToken!==quizTimerToken||currentGamePhase!=='quiz'||$('quiz-modal').classList.contains('hidden')||errorReportTimerPaused)return;
+  clearInterval(timerInterval);timerInterval=setInterval(()=>{timerLeft--;$('trap-timer').textContent='⏱️ '+timerLeft+'초';saveGameProgress('quiz');if(timerLeft<=0){clearInterval(timerInterval);$('trap-timer').textContent='⏰ 시간 초과!';submitQuizAnswer(true)}},1000);
+ },QUIZ_TIMER_START_DELAY);
+ saveGameProgress('quiz');
 }
+var QUIZ_TIMER_START_DELAY=1000,quizTimerDelay=null,quizTimerToken=0;
 function selectQuizOption(i){selectedOptionIndex=i;document.querySelectorAll('.quiz-option').forEach((b,j)=>{b.classList.toggle('bg-purple-200',i===j);b.classList.toggle('border-purple-500',i===j)});$('submit-quiz-btn').disabled=false;$('submit-quiz-btn').className='w-full pixel-btn bg-emerald-300 py-3 font-bold rounded-xl';saveGameProgress('quiz')}
 function recordQuizAttempt(player,quiz,correct,chosenIndex,timeout=false){
  if(!player)return;player.answeredCount=(player.answeredCount||0)+1;
@@ -1541,8 +2447,15 @@ function recordQuizAttempt(player,quiz,correct,chosenIndex,timeout=false){
  player.categoryStats[category].total++;if(correct){player.categoryStats[category].correct++;}
  else{player.wrongCount=(player.wrongCount||0)+1;if(!player.wrongAnswers)player.wrongAnswers=[];const review={reviewId:String(Date.now())+'-'+Math.random().toString(36).slice(2),playerName:player.name,quiz:{...quiz,options:[...(quiz.options||[])]},chosenIndex:timeout?-1:chosenIndex,timeout,reviewed:false};player.wrongAnswers.push(review);pendingWrongReviews.push(review);savePendingWrongReviews();}
 }
+// 게임 준비 화면: 다시 풀어야 할 오답이 남아 있으면 시작 버튼 위에 미리 알려 줍니다.
+function renderPendingReviewCard(){
+ const box=$('pending-review-card');if(!box)return;loadPendingWrongReviews();const n=pendingWrongReviews.length;
+ box.classList.toggle('hidden',!n);$('start-game-btn')?.classList.toggle('is-blocked',!!n);
+ if(!n){box.innerHTML='';return}
+ box.innerHTML=`<div class="prc-text"><b>지난 게임에서 틀린 문제 ${n}개가 남아 있어요.</b><p>모두 다시 맞혀야 새 게임을 시작할 수 있어요.</p></div><button type="button" class="pixel-btn bg-rose-400 px-4 py-3 rounded-lg font-bold" onclick="openWrongAnswerReview()">오답 먼저 풀기</button>`;
+}
 function submitQuizAnswer(timeout=false){
- if(!timeout&&selectedOptionIndex===null)return;if(!currentActiveQuiz)return;clearInterval(timerInterval);$('trap-timer').classList.add('hidden');hideModal('quiz-modal');
+ if(!timeout&&selectedOptionIndex===null)return;if(!currentActiveQuiz)return;clearInterval(timerInterval);clearTimeout(quizTimerDelay);quizTimerToken++;$('trap-timer').classList.add('hidden');hideModal('quiz-modal');
  const correct=!timeout&&selectedOptionIndex===Number(currentActiveQuiz.answer),p=players[currentTurnIndex];if(currentEventType==='thief')thiefQuizPassed=correct;recordQuizAttempt(p,currentActiveQuiz,correct,selectedOptionIndex,timeout);recordQuizUsage(currentActiveQuiz,correct,timeout?-1:selectedOptionIndex,p);$('result-explanation').textContent=currentActiveQuiz.explanation||'해설이 등록되지 않았습니다.';
  if(goblinTournament){handleGoblinTournamentAnswer(correct,timeout);return}
  currentGamePhase='result';
@@ -1618,13 +2531,13 @@ function advanceGoblinTurn(){
 }
 function finishGoblinTournament(winner){
  if(!winner)return;
- const challenger=players[goblinTournament.challengerId];
+ const challengerId=goblinTournament.challengerId,challenger=players[challengerId];
  players.forEach(p=>p.eliminated=false);
  let noticeMessage='';
  if(winner.id===challenger.id){winner.pos=goblinTournament.tilePosition;noticeMessage=`${winner.name}이(가) 최후의 1인! 도깨비 소굴을 차지했습니다.`}
  else{challenger.pos=goblinTournament.originPosition;winner.pos=Math.min(GOAL_POSITION,winner.pos+1);noticeMessage=`${winner.name}이(가) 최후의 1인입니다! 도깨비 칸에 먼저 도착했던 ${challenger.name}은(는) 진입하지 못하고, 최후의 1인은 퀴즈 없이 1칸 전진합니다.`}
  goblinTournament=null;currentEventType='normal';updateAfterMove(winner);
- showGameNotice('👹 도깨비 대결 결과',noticeMessage,{icon:'👹',primaryLabel:winner.pos>=GOAL_POSITION?'승리 확인':'다음 팀으로',onPrimary:()=>{portalArrivalCheckpoint=false;if(winner.pos>=GOAL_POSITION)beginFinalMission(winner);else{currentTurnIndex=winner.id;nextTurn()}}});
+ showGameNotice('👹 도깨비 대결 결과',noticeMessage,{icon:'👹',primaryLabel:winner.pos>=GOAL_POSITION?'승리 확인':'다음 팀으로',onPrimary:()=>{portalArrivalCheckpoint=false;if(winner.pos>=GOAL_POSITION)beginFinalMission(winner);else{currentTurnIndex=challengerId;nextTurn()}}});
 }
 function openGoblinDuel(){const p=players[currentTurnIndex];startGoblinTournament(p)}
 function finishGoblinDuel(){ }
@@ -1639,7 +2552,41 @@ function nextTurn(){
  updateTurnUI();
  updateScoreboard();currentGamePhase='turn';saveGameProgress('turn');
 }
-function triggerVictory(p){if(gameFinished)return;gameFinished=true;clearSavedGameProgress();isDiceRolling=false;clearInterval(timerInterval);playSound('win');$('winner-name-display').textContent=`${p.avatar} ${p.name} 승리!`;showModal('victory-modal')}
+function triggerVictory(p){if(gameFinished)return;gameFinished=true;clearSavedGameProgress();isDiceRolling=false;clearInterval(timerInterval);playSound('win');$('winner-name-display').textContent=`${p.avatar} ${p.name} 승리!`;try{renderVictoryLearning(p)}catch(e){console.warn('학습 결과 표시 실패:',e)}showModal('victory-modal')}
+// 게임이 끝나면 '누가 이겼나'보다 '얼마나 정확히 풀었나'를 크게 보여 줍니다(주사위 운과 실력을 구분).
+function renderVictoryLearning(winner){
+ const box=$('victory-learning');if(!box)return;
+ const sum=st=>Object.values(st||{}).reduce((a,c)=>({total:a.total+(Number(c.total)||0),correct:a.correct+(Number(c.correct)||0)}),{total:0,correct:0});
+ const teams=players.map(pl=>{const s=sum(pl.categoryStats);return{pl,...s,rate:s.total?Math.round(s.correct/s.total*100):0}}).sort((a,b)=>b.rate-a.rate||b.correct-a.correct);
+ const cats={};players.forEach(pl=>Object.entries(pl.categoryStats||{}).forEach(([c,s])=>{cats[c]=cats[c]||{total:0,correct:0};cats[c].total+=Number(s.total)||0;cats[c].correct+=Number(s.correct)||0}));
+ const catRows=Object.entries(cats).filter(([,s])=>s.total>0).map(([c,s])=>({c,total:s.total,rate:Math.round(s.correct/s.total*100)}));
+ const pool=catRows.filter(r=>r.total>=2).length?catRows.filter(r=>r.total>=2):catRows;
+ const weak=pool.sort((a,b)=>a.rate-b.rate||b.total-a.total)[0];
+ const best=teams[0];
+ let h=`<h3 class="vl-title">이번 게임 정답률</h3>`;
+ if(best&&best.total&&best.pl.id!==winner.id)h+=`<p class="vl-note">보물은 <b>${escapeHtml(winner.name)}</b>이 찾았지만, 가장 정확하게 푼 팀은 <b>${escapeHtml(best.pl.name)}</b>이에요!</p>`;
+ h+='<div class="vl-teams">'+teams.map((t,i)=>`<div class="vl-team" style="--team:${t.pl.color}"><span class="vl-pawn">${pawnSvg(t.pl.color)}</span><span class="vl-name">${escapeHtml(t.pl.name)}${i===0&&t.total?' <em>정답률 1위</em>':''}</span><span class="vl-bar"><i style="width:${t.rate}%"></i></span><span class="vl-rate">${t.total?t.rate+'%':'-'}</span><span class="vl-count">${t.total}문제 중 ${t.correct}개</span></div>`).join('')+'</div>';
+ if(weak)h+=`<div class="vl-weak"><b>우리 반이 가장 어려워한 영역</b><span class="vl-weak-name">${escapeHtml(weak.c)}</span><span>정답률 ${weak.rate}% · ${weak.total}문제</span><small>③ 문제 풀기 탭에서 이 영역을 골라 복습해 보세요.</small></div>`;
+ box.innerHTML=h;
+}
+// 선지 순서를 매번 섞어 '답 위치 외우기'를 막습니다. _order[보이는 번호]=원래 번호 (통계는 원래 번호로 기록)
+function shuffleQuizView(q){
+ if(!q||!Array.isArray(q.options)||q.options.length<2)return q;
+ const srcOrder=Array.isArray(q._order)?q._order:q.options.map((_,i)=>i);
+ const perm=shuffled(q.options.map((_,i)=>i));
+ return {...q,options:perm.map(i=>q.options[i]),answer:perm.indexOf(Number(q.answer)),_order:perm.map(i=>srcOrder[i])};
+}
+// 출제자용: 이 기기에서 내가 만든 문제를 친구들이 얼마나 맞혔는지
+function renderMyQuizReport(){
+ const box=$('my-quiz-report');if(!box)return;
+ const uid=String(getCurrentAnonymousUserId()||'');
+ const mine=uid?quizBank.filter(q=>String(q.ownerUid||'')===uid):[];
+ let h=`<div class="mqr-head"><h3 class="mats-title">내가 만든 문제 성적표</h3><p class="text-sm text-slate-600">이 기기에서 만든 문제를 친구들이 몇 번 풀고 얼마나 맞혔는지 보여 줘요. 문제를 더 좋게 다듬는 데 써 보세요.</p></div>`;
+ if(!mine.length){h+=`<p class="top3-empty">아직 이 기기에서 만든 문제가 없어요. 위에서 첫 문제를 만들어 보세요!</p>`;box.innerHTML=h;return}
+ h+='<div class="mqr-list">'+mine.map(q=>{const st=getQuizUsageStats(q);
+  return `<div class="mqr-item"><div class="mqr-q"><span class="cat-chip">${escapeHtml(q.category||'기타')}</span> ${escapeHtml(q.question)}</div><div class="mqr-stat"><b>${st.asked?st.accuracy+'%':'-'}</b><span>정답률 · ${st.asked}번 풀림</span></div></div>`}).join('')+'</div>';
+ box.innerHTML=h;
+}
 function openGameStats(){
  const totalAnswered=players.reduce((sum,p)=>sum+(p.answeredCount||0),0),totalCorrect=players.reduce((sum,p)=>sum+(p.correctCount||0),0),totalWrong=players.reduce((sum,p)=>sum+(p.wrongCount||0),0);
  const allWrong=players.reduce((sum,p)=>sum+(p.wrongAnswers||[]).length,0),accuracy=totalAnswered?Math.round(totalCorrect/totalAnswered*100):0;
@@ -1673,7 +2620,7 @@ function openWrongAnswerReview(){
      Array.from(options.children).forEach(b=>{b.disabled=true;b.dataset.locked='1'});
      pendingWrongReviews=pendingWrongReviews.filter(item=>item.reviewId!==entry.reviewId);savePendingWrongReviews();
      btn.classList.add('bg-emerald-200');feedback.className='rounded-lg p-3 text-sm bg-emerald-100 text-emerald-800';feedback.textContent='⭕ 복습 성공! 이 오답은 해결되었습니다. '+(q.explanation||'');
-     const remaining=pendingWrongReviews.length;$('wrong-review-summary').textContent=remaining?`잘했습니다! 아직 해결하지 않은 오답이 ${remaining}개 남았습니다.`:'🎉 모든 오답 복습을 완료했습니다! 이제 다음 게임을 시작할 수 있습니다.';
+     renderPendingReviewCard();const remaining=pendingWrongReviews.length;$('wrong-review-summary').textContent=remaining?`잘했습니다! 아직 해결하지 않은 오답이 ${remaining}개 남았습니다.`:'🎉 모든 오답 복습을 완료했습니다! 이제 다음 게임을 시작할 수 있습니다.';
     }else{
      btn.classList.add('bg-rose-200');feedback.className='rounded-lg p-3 text-sm bg-amber-100 text-amber-900';feedback.textContent='❌ 아직 정답이 아닙니다. 다시 생각해 보세요.';
     }
@@ -1683,9 +2630,25 @@ function openWrongAnswerReview(){
  });
  hideModal('stats-modal');showModal('wrong-review-modal');
 }
-function closeWrongAnswerReview(){hideModal('wrong-review-modal');if(players.length)showModal('stats-modal')}
+function closeWrongAnswerReview(){hideModal('wrong-review-modal');renderPendingReviewCard();if(players.length&&$('game-setup-panel')?.classList.contains('hidden'))showModal('stats-modal')}
 function restartGameFromVictory(){resetGameToSetup()}
+// 화면 곳곳의 이모지를 게임 아이콘으로 바꿉니다 (아이콘 칸) / 문장 앞 이모지는 떼어 냅니다 (제목·안내문).
+const EMOJI_ICON={'⭕':'check','✅':'check','❌':'cross','💥':'boom','⏰':'hourglass','👻':'ghost','🟢':'slime','💣':'bomb','👹':'goblin','🌀':'portal','🧚':'fairy','👑':'crown','🏆':'chest','🔙':'back','🔁':'retry','📘':'book','📜':'scroll','📢':'scroll','⚠️':'warn','🚩':'flag','🗝️':'key','🎉':'star','💾':'book'};
+function stripLeadingEmoji(s){return String(s??'').replace(/^(?:\p{Extended_Pictographic}|️|‍|⃣|\s)+/u,'')}
+function iconizeEl(el){if(!el||el.querySelector('svg'))return;const t=(el.textContent||'').trim();const name=EMOJI_ICON[t];if(name)el.innerHTML=iconSvg(name,'icon-big')+`<span class="sr-only">${t}</span>`}
+function stripEl(el){if(!el)return;const t=el.textContent||'';const s=stripLeadingEmoji(t);if(s!==t&&s)el.textContent=s}
+function setupIconObservers(){
+ ['result-icon','game-notice-icon'].forEach(id=>{const el=$(id);if(!el)return;iconizeEl(el);new MutationObserver(()=>iconizeEl(el)).observe(el,{childList:true,characterData:true,subtree:true})});
+ ['result-action-msg','modal-category','final-mission-feedback','final-mission-team','trap-timer'].forEach(id=>{const el=$(id);if(!el)return;stripEl(el);new MutationObserver(()=>stripEl(el)).observe(el,{childList:true,characterData:true,subtree:true})});
+}
 function initializeGamePage(){
+ try{buildDice();setupIconObservers()}catch(e){console.warn('보드게임 장식 초기화 실패:',e)}
+ try{
+  $('practice-category').addEventListener('change',()=>{if(!practice.active)renderPracticeHome()});
+  // 공용 서버에서 문제·통계가 새로 들어오면 TOP 3도 바로 갱신합니다.
+  const baseRenderQuizList=renderQuizList;renderQuizList=function(){const r=baseRenderQuizList.apply(this,arguments);if(currentTab==='practice'&&!practice.active)renderPracticeHome();if(currentTab==='creator')renderMyQuizReport();return r};
+  document.body.dataset.tab='game';renderPendingReviewCard();
+ }catch(e){console.warn('문제 풀기 탭 초기화 실패:',e)}
  loadFinalMissionSettings();
  loadPendingWrongReviews();
  try{loadSavedGamePrompt()}catch(e){console.warn('이어하기 버튼 초기화 실패:',e)}
