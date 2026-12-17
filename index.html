@@ -2354,7 +2354,7 @@ function animatePawnWalk(p,from,to){
   let cur=from;const dir=to>=from?1:-1;
   const step=()=>{
    if(id!==walkToken){resolve();return}
-   if(cur===to){delete walkPos[p.id];pawnMoving=false;updatePlayerPawnsOnBoard();const rb=$('roll-btn');if(rb)rb.disabled=isDiceRolling;resolve();return}
+   if(cur===to){delete walkPos[p.id];pawnMoving=false;updatePlayerPawnsOnBoard();const rb=$('roll-btn');if(rb)rb.disabled=isDiceRolling||currentGamePhase!=='turn';resolve();return}
    cur+=dir;walkPos[p.id]=cur;updatePlayerPawnsOnBoard(p.id);playSound('step');setTimeout(step,290);
   };
   setTimeout(step,150);
@@ -2383,7 +2383,7 @@ function playSound(type){try{const c=getAudio();if(!c)return;const t=c.currentTi
  else{sfxKnock(c,t,1200,.05,.3)}
 }catch(e){}}
 function rollDice(){
- if(isDiceRolling||pawnMoving||!players.length)return;
+ if(isDiceRolling||pawnMoving||!players.length||gameFinished||actionTimeout!==null||currentGamePhase!=='turn')return;
  const rollingPlayerIndex=currentTurnIndex;
  const rollingPlayer=players[rollingPlayerIndex];
  if(!rollingPlayer)return;
