@@ -608,6 +608,12 @@ body.mode-game main{padding-top:8px!important}
        <p class="text-[11px] text-slate-600">켜면 학생 화면의 ④ 랭킹 탭에 '많이 틀린 문제 TOP 3'와 '가장 많이 고른 오답'이 열려요. 정답은 보이지 않아요. 수업이 끝나면 꼭 다시 꺼 주세요.</p></div>
       <button type="button" id="reveal-toggle-btn" onclick="toggleWrongAnalysisReveal()" class="pixel-btn bg-slate-200 px-4 py-2 rounded-lg text-sm font-bold" disabled>확인 중…</button>
      </div>
+     <div class="reveal-box">
+      <div class="reveal-text"><h4 class="font-bold text-amber-900">📈 문항별 누적 통계 공개 <small>(모든 기기 함께)</small></h4>
+       <p id="stats-reveal-status" class="text-xs">공용 서버 연결을 기다리는 중…</p>
+       <p class="text-[11px] text-slate-600">켜면 학생도 비밀번호 없이 '📈 문항별 누적 통계'를 볼 수 있어요. 학생 화면에는 정답과 초기화·다운로드 버튼이 보이지 않아요. 수업이 끝나면 꼭 다시 꺼 주세요.</p></div>
+      <button type="button" id="stats-reveal-toggle-btn" onclick="toggleUsageStatsReveal()" class="pixel-btn bg-slate-200 px-4 py-2 rounded-lg text-sm font-bold" disabled>확인 중…</button>
+     </div>
      <div class="border-t-2 border-amber-200 pt-3 mt-3 space-y-3 text-sm text-left">
       <h4 class="font-bold text-amber-900">🏆 보물 상자 최종 미션 설정</h4>
       <label class="block text-xs font-bold">① 최종 미션 형태
@@ -846,8 +852,8 @@ body.mode-game main{padding-top:8px!important}
 <div id="quiz-usage-stats-modal" class="fixed inset-0 bg-slate-900/80 z-[85] hidden items-center justify-center p-4">
  <div class="modal-card pixel-box bg-white max-w-4xl w-full p-5 rounded-2xl space-y-4 border-violet-400 max-h-[92vh] overflow-y-auto">
   <div class="flex justify-between items-center gap-2"><div><h3 class="text-xl font-bold text-violet-900">📊 문항별 누적 출제·응답 통계</h3><p class="text-xs text-slate-500 mt-1">모든 기기에서 진행된 게임의 출제 횟수, 정답·오답 횟수 및 선지별 오답 분포입니다.</p></div><button onclick="closeQuizUsageStats()" class="pixel-btn bg-slate-200 px-3 py-2 rounded">✕</button></div>
-  <div id="quiz-usage-stats-summary" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
-  <div class="flex flex-wrap gap-2"><button onclick="refreshQuizUsageStatsFromServer()" class="pixel-btn bg-emerald-200 px-3 py-2 rounded text-xs">🔄 서버 통계 새로고침</button><button onclick="downloadWrongRateReport()" class="pixel-btn bg-sky-200 px-3 py-2 rounded text-xs">⬇️ 오답률 다운로드</button><button onclick="resetAllWrongRates()" class="pixel-btn bg-rose-200 px-3 py-2 rounded text-xs">🧹 오답률 전체 초기화</button></div>
+  <p id="stats-public-note" class="hidden text-xs bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg px-3 py-2">👀 선생님이 공개한 통계예요. 정답은 표시되지 않아요. <button type="button" onclick="closeQuizUsageStats();openStatsPasswordModal()" class="underline text-slate-500 ml-1">교사용 전체 보기</button></p><div id="quiz-usage-stats-summary" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+  <div class="flex flex-wrap gap-2"><button onclick="refreshQuizUsageStatsFromServer()" class="pixel-btn bg-emerald-200 px-3 py-2 rounded text-xs">🔄 서버 통계 새로고침</button><span id="stats-admin-tools" class="contents"><button onclick="downloadWrongRateReport()" class="pixel-btn bg-sky-200 px-3 py-2 rounded text-xs">⬇️ 오답률 다운로드</button><button onclick="resetAllWrongRates()" class="pixel-btn bg-rose-200 px-3 py-2 rounded text-xs">🧹 오답률 전체 초기화</button></span></div>
   <div class="flex flex-wrap items-center gap-2"><input id="quiz-stats-search" oninput="renderQuizUsageStats()" class="flex-1 min-w-[180px] border-2 border-violet-200 rounded-lg p-2 text-sm" placeholder="문제 내용 또는 출제자 검색"><select id="quiz-stats-sort" onchange="renderQuizUsageStats()" class="border-2 border-violet-200 rounded-lg p-2 text-sm"><option value="asked">출제 횟수순</option><option value="accuracy">오답률 높은 순</option><option value="wrong">오답 횟수순</option><option value="wrongChoice">오답 선택지 많은 순</option></select></div>
   <div id="quiz-usage-stats-list" class="space-y-3"></div>
   <button onclick="closeQuizUsageStats()" class="w-full pixel-btn bg-slate-200 py-3 rounded-lg">닫기</button>
@@ -858,7 +864,7 @@ body.mode-game main{padding-top:8px!important}
 <div id="quiz-error-reports-modal" class="fixed inset-0 bg-slate-900/80 z-[86] hidden items-center justify-center p-4">
  <div class="modal-card pixel-box bg-white max-w-2xl w-full p-5 rounded-2xl space-y-4 border-rose-400 max-h-[92vh] overflow-y-auto">
   <div class="flex justify-between items-center"><h3 class="text-xl font-bold text-rose-900">🚩 퀴즈 오류 신고</h3><button onclick="closeQuizErrorReports()" class="pixel-btn bg-slate-200 px-3 py-2 rounded">✕</button></div>
-  <p class="text-xs text-slate-500">Firebase에 저장된 학급 공용 신고 목록입니다. 모든 사용자가 같은 목록을 확인합니다.</p><div id="report-admin-locked" class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"><span class="text-xs text-slate-600">신고 수정·삭제는 교사용이에요.</span><button type="button" onclick="openReportAdminUnlock()" class="pixel-btn bg-slate-200 px-3 py-2 rounded text-xs font-bold">🔒 비밀번호 입력</button></div><div id="report-admin-bar" class="hidden flex flex-wrap items-center gap-2 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"><label class="text-xs font-bold inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="report-select-all" onchange="toggleAllErrorReports(this.checked)"> 전체 선택</label><button type="button" id="report-delete-selected" onclick="deleteSelectedQuizErrorReports()" disabled class="pixel-btn bg-rose-300 px-3 py-2 rounded text-xs font-bold">🗑 선택 삭제 (0)</button><button type="button" onclick="clearQuizErrorReports()" class="pixel-btn bg-rose-200 px-3 py-2 rounded text-xs">전체 삭제</button><button type="button" onclick="setReportAdminOpen(false)" class="pixel-btn bg-slate-200 px-3 py-2 rounded text-xs ml-auto">🔒 잠그기</button></div><div id="quiz-error-reports-list" class="space-y-2"></div>
+  <p class="text-xs text-slate-500">Firebase에 저장된 학급 공용 신고 목록입니다. 모든 사용자가 같은 목록을 확인합니다.</p><div id="report-admin-locked" class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"><span class="text-xs text-slate-600">신고 삭제는 교사용이에요.</span><button type="button" onclick="openReportAdminUnlock()" class="pixel-btn bg-slate-200 px-3 py-2 rounded text-xs font-bold">🔒 비밀번호 입력</button></div><div id="report-admin-bar" class="hidden flex flex-wrap items-center gap-2 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"><label class="text-xs font-bold inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="report-select-all" onchange="toggleAllErrorReports(this.checked)"> 전체 선택</label><button type="button" id="report-delete-selected" onclick="deleteSelectedQuizErrorReports()" disabled class="pixel-btn bg-rose-300 px-3 py-2 rounded text-xs font-bold">🗑 선택 삭제 (0)</button><button type="button" onclick="clearQuizErrorReports()" class="pixel-btn bg-rose-200 px-3 py-2 rounded text-xs">전체 삭제</button><button type="button" onclick="setReportAdminOpen(false)" class="pixel-btn bg-slate-200 px-3 py-2 rounded text-xs ml-auto">🔒 잠그기</button></div><div id="quiz-error-reports-list" class="space-y-2"></div>
   
  </div>
 </div>
@@ -1113,10 +1119,6 @@ window.quizIdentityReady = (async function initFirebaseSync() {
       }
     };
 
-    window.updateQuizErrorReportInCloud = async (id, data) => {
-      await setDoc(doc(errorReportCollection, String(id)), data, { merge: true });
-    };
-
     onSnapshot(errorReportCollection, (snapshot) => {      quizErrorReports = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
       quizErrorReports.sort((a, b) => Number(b.reportedAt || 0) - Number(a.reportedAt || 0));
       renderQuizErrorReports();
@@ -1132,12 +1134,17 @@ window.quizIdentityReady = (async function initFirebaseSync() {
     window.setWrongAnalysisOpenInCloud = async (open) => {
       await setDoc(revealRef, { wrongAnalysisOpen: !!open, updatedAt: Date.now(), updatedBy: currentAnonymousUserId }, { merge: true });
     };
+    window.setUsageStatsOpenInCloud = async (open) => {
+      await setDoc(revealRef, { usageStatsOpen: !!open, updatedAt: Date.now(), updatedBy: currentAnonymousUserId }, { merge: true });
+    };
     onSnapshot(revealRef, (snap) => {
       const open = !!(snap.exists() && snap.data().wrongAnalysisOpen);
       if (typeof applyWrongAnalysisReveal === 'function') applyWrongAnalysisReveal(open, true);
+      if (typeof applyUsageStatsReveal === 'function') applyUsageStatsReveal(!!(snap.exists() && snap.data().usageStatsOpen), true);
     }, (error) => {
       console.error('오답 분석 공개 설정 수신 실패:', error);
       if (typeof applyWrongAnalysisReveal === 'function') applyWrongAnalysisReveal(false, false);
+      if (typeof applyUsageStatsReveal === 'function') applyUsageStatsReveal(false, false);
     });
 
     // ④ 랭킹: 문제 풀기 기록을 공용 서버에 모아 모든 기기가 같은 순위를 봅니다.
@@ -1673,7 +1680,7 @@ function finishPractice(quit=false){
 }
 function toggleQuizStatusPanel(){const panel=$('quiz-status-panel');if(!panel)return;const opening=panel.classList.contains('hidden');panel.classList.toggle('hidden');if(opening)$('quiz-settings-panel')?.classList.add('hidden')}
 function openSettingsPasswordModal(){const panel=$('quiz-settings-panel');if(panel&&!panel.classList.contains('hidden'))return;const input=$('settings-password-input');const error=$('settings-password-error');if(input)input.value='';if(error)error.classList.add('hidden');showModal('settings-password-modal');if(input)setTimeout(()=>input.focus(),0)}
-function verifySettingsPassword(){const input=$('settings-password-input');const panel=$('quiz-settings-panel');const error=$('settings-password-error');if(!input||!panel)return;if(input.value==='1004#'){hideModal('settings-password-modal');panel.classList.remove('hidden');panel.style.display='block';renderRevealToggle();if(error)error.classList.add('hidden');input.value=''}else{if(error)error.classList.remove('hidden');input.focus();input.select()}}
+function verifySettingsPassword(){const input=$('settings-password-input');const panel=$('quiz-settings-panel');const error=$('settings-password-error');if(!input||!panel)return;if(input.value==='1004#'){hideModal('settings-password-modal');panel.classList.remove('hidden');panel.style.display='block';renderRevealToggle();renderUsageStatsRevealToggle();if(error)error.classList.add('hidden');input.value=''}else{if(error)error.classList.remove('hidden');input.focus();input.select()}}
 function lockQuizSettings(){const panel=$('quiz-settings-panel');if(panel){panel.classList.add('hidden');panel.style.display='none'}hideModal('settings-password-modal');const input=$('settings-password-input');if(input)input.value=''}
 function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]))}
 function clearSavedGameProgress(){
@@ -2013,7 +2020,38 @@ function finishFinalMission(){
  currentGamePhase='turn';saveGameProgress('turn');
 }
 
+/* ===== 문항별 누적 통계 공개 스위치 (공용 서버 settings/reveal 의 usageStatsOpen, 연결 전·실패 시 '잠김') ===== */
+var usageStatsOpen=false,usageStatsCloudReady=false,usageStatsReadFailed=false,statsPublicView=false;
+function applyUsageStatsReveal(open,connected){
+ usageStatsOpen=!!open;usageStatsCloudReady=!!connected;usageStatsReadFailed=!connected;renderUsageStatsRevealToggle();
+ if(!usageStatsOpen&&statsPublicView&&!$('quiz-usage-stats-modal')?.classList.contains('hidden'))closeQuizUsageStats();
+}
+function renderUsageStatsRevealToggle(){
+ const st=$('stats-reveal-status'),btn=$('stats-reveal-toggle-btn');if(!st||!btn)return;
+ if(!usageStatsCloudReady){st.textContent=usageStatsReadFailed?'⚠️ 공용 서버에서 설정을 읽지 못했어요. 이 기기는 잠김 상태예요.':window.setUsageStatsOpenInCloud?'☁️ 공용 서버에서 설정을 확인하는 중이에요…':'💾 공용 서버에 연결되지 않아 바꿀 수 없어요. 이 기기는 잠김 상태예요.';btn.disabled=true;btn.textContent='사용 불가';btn.className='pixel-btn bg-slate-200 px-4 py-2 rounded-lg text-sm font-bold';return}
+ st.innerHTML=usageStatsOpen?'<b class="text-emerald-700">● 지금 모든 기기에 공개 중</b>':'<b class="text-rose-700">● 지금 잠김 (비밀번호 필요)</b>';
+ btn.disabled=false;btn.textContent=usageStatsOpen?'🔒 다시 잠그기':'🔓 모두에게 공개하기';
+ btn.className='pixel-btn '+(usageStatsOpen?'bg-rose-200':'bg-emerald-300')+' px-4 py-2 rounded-lg text-sm font-bold';
+}
+async function toggleUsageStatsReveal(){
+ if(!window.setUsageStatsOpenInCloud||!usageStatsCloudReady){alert('공용 서버에 연결되어 있을 때만 바꿀 수 있어요.');return}
+ const next=!usageStatsOpen;
+ if(!confirm(next?'모든 학생 기기에서 비밀번호 없이 문항별 누적 통계를 볼 수 있게 할까요? (정답과 초기화·다운로드 버튼은 보이지 않아요)':'문항별 누적 통계를 다시 비밀번호로 잠글까요?'))return;
+ const btn=$('stats-reveal-toggle-btn');btn.disabled=true;btn.textContent='저장 중…';
+ try{await window.setUsageStatsOpenInCloud(next)}catch(e){console.error('통계 공개 설정 저장 실패:',e);alert('공용 서버에 저장하지 못했어요. 인터넷 연결이나 Firebase 보안 규칙을 확인해 주세요.');renderUsageStatsRevealToggle()}
+}
+function showQuizUsageStatsModal(publicView){
+ statsPublicView=!!publicView;
+ $('stats-admin-tools')?.classList.toggle('hidden',statsPublicView);$('stats-public-note')?.classList.toggle('hidden',!statsPublicView);
+ $('quiz-stats-search').value='';$('quiz-stats-sort').value='accuracy';
+ renderQuizUsageStats();showModal('quiz-usage-stats-modal');
+ if(typeof window.fetchQuizzesFromCloudNow==='function'){window.fetchQuizzesFromCloudNow().then(()=>renderQuizUsageStats()).catch(e=>console.warn('서버 통계 최신화 실패:',e))}
+}
 function openQuizUsageStats(){
+ if(usageStatsOpen&&usageStatsCloudReady){showQuizUsageStatsModal(true);return}
+ openStatsPasswordModal();
+}
+function openStatsPasswordModal(){
  const input=$('stats-password-input');
  const error=$('stats-password-error');
  if(input)input.value='';
@@ -2029,13 +2067,7 @@ async function verifyStatsPassword(){
   hideModal('stats-password-modal');
   input.value='';
   if(error)error.classList.add('hidden');
-  $('quiz-stats-search').value='';
-  $('quiz-stats-sort').value='accuracy';
-  renderQuizUsageStats();
-  showModal('quiz-usage-stats-modal');
-  if(typeof window.fetchQuizzesFromCloudNow==='function'){
-   window.fetchQuizzesFromCloudNow().then(()=>renderQuizUsageStats()).catch(e=>console.warn('서버 통계 최신화 실패:',e));
-  }
+  showQuizUsageStatsModal(false);
  }else{
   if(error)error.classList.remove('hidden');
   input.focus();
@@ -2077,6 +2109,7 @@ function renderQuizUsageStats(){
   const metrics=document.createElement('div');metrics.className='grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs shrink-0';
   [['출제',stats.asked+'회'],['정답',stats.correct+'회'],['오답',stats.wrong+'회'],['오답률',stats.wrongRate+'%']].forEach(([k,v])=>{const m=document.createElement('div');m.className='bg-slate-50 rounded p-2';m.innerHTML=`<b class="block text-sm ${k==='오답률'&&stats.wrongRate>=50?'text-rose-600':''}">${escapeHtml(v)}</b><span class="text-slate-500">${escapeHtml(k)}</span>`;metrics.appendChild(m)});
   head.append(left,metrics);card.appendChild(head);
+  if(statsPublicView){const trap=getMostChosenWrong(quiz,stats);const p=document.createElement('p');p.className='mt-2 border-t border-violet-100 pt-2 text-xs text-slate-700';p.textContent=trap?`🤔 틀린 친구들이 가장 많이 고른 답: ${trap.i+1}번 \"${(quiz.options||[])[trap.i]??''}\" (틀린 답의 ${trap.pct}%)`:'아직 오답 기록이 없어요.';card.appendChild(p);box.appendChild(card);return}
   const optionsPanel=document.createElement('div');optionsPanel.className='mt-2 border-t border-violet-100 pt-2 space-y-1';
   const optionsTitle=document.createElement('p');optionsTitle.className='text-xs font-bold text-violet-800';optionsTitle.textContent='📝 선지별 누적 오답 횟수';optionsPanel.appendChild(optionsTitle);
   (quiz.options||[]).slice(0,4).forEach((option,optIndex)=>{
@@ -2163,33 +2196,22 @@ function renderQuizErrorReports(){
   if(reportAdminOpen){const cb=document.createElement('input');cb.type='checkbox';cb.className='mt-1 shrink-0 w-4 h-4 cursor-pointer';cb.checked=sel;cb.setAttribute('aria-label','이 신고 선택');cb.onchange=()=>{toggleErrorReport(id,cb.checked);card.classList.toggle('ring-2',cb.checked);card.classList.toggle('ring-rose-400',cb.checked)};card.appendChild(cb)}
   const body=document.createElement('div');body.className='min-w-0 flex-1';const title=document.createElement('b');title.textContent=`${quizErrorReports.length-i}. ${r.question||'문제 정보 없음'}`;
   let detailEl;
-  if(reportAdminOpen&&editingReportId===id){detailEl=document.createElement('div');detailEl.className='mt-2 space-y-2';const ta=document.createElement('textarea');ta.id='report-edit-input';ta.rows=3;ta.className='w-full border-2 border-rose-200 rounded-lg p-2 text-sm';ta.value=editingReportDraft;ta.oninput=()=>{editingReportDraft=ta.value};const row=document.createElement('div');row.className='flex gap-2';row.innerHTML='<button type="button" class="pixel-btn bg-emerald-300 px-3 py-1 rounded text-xs font-bold" onclick="saveReportEdit()">저장</button><button type="button" class="pixel-btn bg-slate-200 px-3 py-1 rounded text-xs" onclick="cancelReportEdit()">취소</button>';detailEl.append(ta,row)}
-  else{detailEl=document.createElement('p');detailEl.className='mt-2';detailEl.textContent='신고 내용: '+(r.detail||'')+(r.editedAt?' (수정됨)':'')}
+
+  detailEl=document.createElement('p');detailEl.className='mt-2';detailEl.textContent='신고 내용: '+(r.detail||'');
   const meta=document.createElement('p');meta.className='text-xs text-slate-500 mt-1';const date=typeof r.reportedAt==='number'?new Date(r.reportedAt):new Date(r.reportedAt||Date.now());const liveQuiz=(r.quizId!==undefined&&r.quizId!==null)?quizBank.find(q=>String(q.id)===String(r.quizId)):null;const author=(liveQuiz&&liveQuiz.author)||r.author||'미상';meta.textContent=`출제자: ${author} · 신고 위치: ${r.stage||'문제 풀이 화면'} · ${date.toLocaleString('ko-KR')}`;
   body.append(title,detailEl,meta);
-  if(reportAdminOpen&&editingReportId!==id){const eb=document.createElement('button');eb.type='button';eb.className='pixel-btn bg-white px-3 py-1 rounded text-xs mt-2';eb.textContent='✏️ 내용 수정';eb.onclick=()=>startReportEdit(id);body.appendChild(eb)}
+
   card.appendChild(body);list.appendChild(card)});
  updateReportSelectionUI();
 }
-var reportAdminOpen=false,editingReportId=null,editingReportDraft='';
-function setReportAdminOpen(open){reportAdminOpen=!!open;if(!reportAdminOpen){selectedReportIds.clear();editingReportId=null;editingReportDraft=''}const l=$('report-admin-locked'),b=$('report-admin-bar');if(l)l.classList.toggle('hidden',reportAdminOpen);if(b)b.classList.toggle('hidden',!reportAdminOpen);renderQuizErrorReports()}
+var reportAdminOpen=false;
+function setReportAdminOpen(open){reportAdminOpen=!!open;if(!reportAdminOpen)selectedReportIds.clear();const l=$('report-admin-locked'),b=$('report-admin-bar');if(l)l.classList.toggle('hidden',reportAdminOpen);if(b)b.classList.toggle('hidden',!reportAdminOpen);renderQuizErrorReports()}
 function openReportAdminUnlock(errMsg){
  const extraHtml=`<label class="block text-xs font-bold text-slate-700">비밀번호<input id="report-admin-pw" type="password" autocomplete="off" class="mt-2 w-full border-2 border-slate-300 rounded-lg p-3 text-sm" onkeydown="if(event.key==='Enter'){event.preventDefault();handleGameNoticePrimary()}"></label>${errMsg?`<p class="text-xs font-bold text-rose-600 mt-2">${errMsg}</p>`:''}`;
- showGameNotice('🔒 교사용 메뉴 열기','비밀번호를 입력하면 오류 신고를 수정하거나 삭제할 수 있어요.',{icon:'🔒',extraHtml,primaryLabel:'확인',cancelLabel:'취소',onCancel:()=>{},onPrimary:()=>{const v=($('report-admin-pw')?.value||'');if(v!=='1004#'){openReportAdminUnlock('비밀번호가 맞지 않아요.');return}setReportAdminOpen(true)}});
+ showGameNotice('🔒 교사용 메뉴 열기','비밀번호를 입력하면 오류 신고를 삭제할 수 있어요.',{icon:'🔒',extraHtml,primaryLabel:'확인',cancelLabel:'취소',onCancel:()=>{},onPrimary:()=>{const v=($('report-admin-pw')?.value||'');if(v!=='1004#'){openReportAdminUnlock('비밀번호가 맞지 않아요.');return}setReportAdminOpen(true)}});
  setTimeout(()=>$('report-admin-pw')?.focus(),60);
 }
 function closeQuizErrorReports(){setReportAdminOpen(false);hideModal('quiz-error-reports-modal')}
-function startReportEdit(id){const r=quizErrorReports.find(x=>String(x.id)===String(id));if(!r||!reportAdminOpen)return;editingReportId=String(id);editingReportDraft=r.detail||'';renderQuizErrorReports();setTimeout(()=>$('report-edit-input')?.focus(),30)}
-function cancelReportEdit(){editingReportId=null;editingReportDraft='';renderQuizErrorReports()}
-async function saveReportEdit(){
- if(!reportAdminOpen||!editingReportId)return;const id=editingReportId,detail=editingReportDraft.trim();
- if(!detail){alert('신고 내용을 입력해 주세요.');return}
- try{
-  if(!window.updateQuizErrorReportInCloud)throw new Error('Firebase 서버에 연결되지 않았습니다.');
-  const editedAt=Date.now();await window.updateQuizErrorReportInCloud(id,{detail,editedAt});
-  quizErrorReports=quizErrorReports.map(r=>String(r.id)===id?{...r,detail,editedAt}:r);editingReportId=null;editingReportDraft='';renderQuizErrorReports();
- }catch(e){console.error('오류 신고 수정 실패:',e);alert('오류 신고를 서버에서 수정하지 못했습니다. Firebase 연결과 보안 규칙을 확인해 주세요.')}
-}
 function reportCurrentQuizError(stage='문제 풀이 화면'){
  if(!currentActiveQuiz)return;
  const questionId=currentActiveQuiz.id;
