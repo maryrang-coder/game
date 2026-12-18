@@ -857,9 +857,9 @@ body.mode-game main{padding-top:8px!important}
 <!-- 퀴즈 오류 신고 확인 모달 -->
 <div id="quiz-error-reports-modal" class="fixed inset-0 bg-slate-900/80 z-[86] hidden items-center justify-center p-4">
  <div class="modal-card pixel-box bg-white max-w-2xl w-full p-5 rounded-2xl space-y-4 border-rose-400 max-h-[92vh] overflow-y-auto">
-  <div class="flex justify-between items-center"><h3 class="text-xl font-bold text-rose-900">🚩 퀴즈 오류 신고</h3><button onclick="hideModal('quiz-error-reports-modal')" class="pixel-btn bg-slate-200 px-3 py-2 rounded">✕</button></div>
-  <p class="text-xs text-slate-500">Firebase에 저장된 학급 공용 신고 목록입니다. 모든 사용자가 같은 목록을 확인합니다.</p><div class="flex flex-wrap items-center gap-2"><label class="text-xs font-bold inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="report-select-all" onchange="toggleAllErrorReports(this.checked)"> 전체 선택</label><button type="button" id="report-delete-selected" onclick="deleteSelectedQuizErrorReports()" disabled class="pixel-btn bg-rose-300 px-3 py-2 rounded text-xs font-bold">🗑 선택 삭제 (0)</button></div><div id="quiz-error-reports-list" class="space-y-2"></div>
-  <button onclick="clearQuizErrorReports()" class="pixel-btn bg-rose-200 px-3 py-2 rounded text-xs">신고 기록 전체 삭제</button>
+  <div class="flex justify-between items-center"><h3 class="text-xl font-bold text-rose-900">🚩 퀴즈 오류 신고</h3><button onclick="closeQuizErrorReports()" class="pixel-btn bg-slate-200 px-3 py-2 rounded">✕</button></div>
+  <p class="text-xs text-slate-500">Firebase에 저장된 학급 공용 신고 목록입니다. 모든 사용자가 같은 목록을 확인합니다.</p><div id="report-admin-locked" class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"><span class="text-xs text-slate-600">신고 수정·삭제는 교사용이에요.</span><button type="button" onclick="openReportAdminUnlock()" class="pixel-btn bg-slate-200 px-3 py-2 rounded text-xs font-bold">🔒 비밀번호 입력</button></div><div id="report-admin-bar" class="hidden flex flex-wrap items-center gap-2 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"><label class="text-xs font-bold inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="report-select-all" onchange="toggleAllErrorReports(this.checked)"> 전체 선택</label><button type="button" id="report-delete-selected" onclick="deleteSelectedQuizErrorReports()" disabled class="pixel-btn bg-rose-300 px-3 py-2 rounded text-xs font-bold">🗑 선택 삭제 (0)</button><button type="button" onclick="clearQuizErrorReports()" class="pixel-btn bg-rose-200 px-3 py-2 rounded text-xs">전체 삭제</button><button type="button" onclick="setReportAdminOpen(false)" class="pixel-btn bg-slate-200 px-3 py-2 rounded text-xs ml-auto">🔒 잠그기</button></div><div id="quiz-error-reports-list" class="space-y-2"></div>
+  
  </div>
 </div>
 
@@ -1111,6 +1111,10 @@ window.quizIdentityReady = (async function initFirebaseSync() {
         ids.slice(i, i + 450).forEach(id => batch.delete(doc(errorReportCollection, String(id))));
         await batch.commit();
       }
+    };
+
+    window.updateQuizErrorReportInCloud = async (id, data) => {
+      await setDoc(doc(errorReportCollection, String(id)), data, { merge: true });
     };
 
     onSnapshot(errorReportCollection, (snapshot) => {      quizErrorReports = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
@@ -2139,6 +2143,7 @@ function updateReportSelectionUI(){
 function toggleErrorReport(id,on){id=String(id);if(on)selectedReportIds.add(id);else selectedReportIds.delete(id);updateReportSelectionUI()}
 function toggleAllErrorReports(on){selectedReportIds=new Set(on?quizErrorReports.map(r=>String(r.id)):[]);renderQuizErrorReports()}
 async function deleteSelectedQuizErrorReports(){
+ if(!reportAdminOpen){openReportAdminUnlock();return}
  const ids=[...selectedReportIds];if(!ids.length)return;
  if(!confirm(`선택한 오류 신고 ${ids.length}개를 삭제할까요? 모든 사용자의 목록에서도 사라지며 되돌릴 수 없습니다.`))return;
  try{
@@ -2154,8 +2159,36 @@ async function deleteSelectedQuizErrorReports(){
 function renderQuizErrorReports(){
  const list=$('quiz-error-reports-list');if(!list)return;list.innerHTML='';
  if(!quizErrorReports.length){list.innerHTML='<p class="text-sm text-slate-400">접수된 신고가 없습니다.</p>';updateReportSelectionUI();return;}
- quizErrorReports.forEach((r,i)=>{const id=String(r.id);const card=document.createElement('label');card.className='flex gap-3 items-start border rounded-lg p-3 bg-rose-50 text-sm cursor-pointer'+(selectedReportIds.has(id)?' ring-2 ring-rose-400':'');const cb=document.createElement('input');cb.type='checkbox';cb.className='mt-1 shrink-0 w-4 h-4';cb.checked=selectedReportIds.has(id);cb.onchange=()=>{toggleErrorReport(id,cb.checked);card.classList.toggle('ring-2',cb.checked);card.classList.toggle('ring-rose-400',cb.checked)};const body=document.createElement('div');body.className='min-w-0 flex-1';const title=document.createElement('b');title.textContent=`${quizErrorReports.length-i}. ${r.question||'문제 정보 없음'}`;const detail=document.createElement('p');detail.className='mt-2';detail.textContent='신고 내용: '+(r.detail||'');const meta=document.createElement('p');meta.className='text-xs text-slate-500 mt-1';const date=typeof r.reportedAt==='number'?new Date(r.reportedAt):new Date(r.reportedAt||Date.now());const liveQuiz=(r.quizId!==undefined&&r.quizId!==null)?quizBank.find(q=>String(q.id)===String(r.quizId)):null;const author=(liveQuiz&&liveQuiz.author)||r.author||'미상';meta.textContent=`출제자: ${author} · 신고 위치: ${r.stage||'문제 풀이 화면'} · ${date.toLocaleString('ko-KR')}`;body.append(title,detail,meta);card.append(cb,body);list.appendChild(card)});
+ quizErrorReports.forEach((r,i)=>{const id=String(r.id);const sel=reportAdminOpen&&selectedReportIds.has(id);const card=document.createElement('div');card.className='flex gap-3 items-start border rounded-lg p-3 bg-rose-50 text-sm'+(sel?' ring-2 ring-rose-400':'');
+  if(reportAdminOpen){const cb=document.createElement('input');cb.type='checkbox';cb.className='mt-1 shrink-0 w-4 h-4 cursor-pointer';cb.checked=sel;cb.setAttribute('aria-label','이 신고 선택');cb.onchange=()=>{toggleErrorReport(id,cb.checked);card.classList.toggle('ring-2',cb.checked);card.classList.toggle('ring-rose-400',cb.checked)};card.appendChild(cb)}
+  const body=document.createElement('div');body.className='min-w-0 flex-1';const title=document.createElement('b');title.textContent=`${quizErrorReports.length-i}. ${r.question||'문제 정보 없음'}`;
+  let detailEl;
+  if(reportAdminOpen&&editingReportId===id){detailEl=document.createElement('div');detailEl.className='mt-2 space-y-2';const ta=document.createElement('textarea');ta.id='report-edit-input';ta.rows=3;ta.className='w-full border-2 border-rose-200 rounded-lg p-2 text-sm';ta.value=editingReportDraft;ta.oninput=()=>{editingReportDraft=ta.value};const row=document.createElement('div');row.className='flex gap-2';row.innerHTML='<button type="button" class="pixel-btn bg-emerald-300 px-3 py-1 rounded text-xs font-bold" onclick="saveReportEdit()">저장</button><button type="button" class="pixel-btn bg-slate-200 px-3 py-1 rounded text-xs" onclick="cancelReportEdit()">취소</button>';detailEl.append(ta,row)}
+  else{detailEl=document.createElement('p');detailEl.className='mt-2';detailEl.textContent='신고 내용: '+(r.detail||'')+(r.editedAt?' (수정됨)':'')}
+  const meta=document.createElement('p');meta.className='text-xs text-slate-500 mt-1';const date=typeof r.reportedAt==='number'?new Date(r.reportedAt):new Date(r.reportedAt||Date.now());const liveQuiz=(r.quizId!==undefined&&r.quizId!==null)?quizBank.find(q=>String(q.id)===String(r.quizId)):null;const author=(liveQuiz&&liveQuiz.author)||r.author||'미상';meta.textContent=`출제자: ${author} · 신고 위치: ${r.stage||'문제 풀이 화면'} · ${date.toLocaleString('ko-KR')}`;
+  body.append(title,detailEl,meta);
+  if(reportAdminOpen&&editingReportId!==id){const eb=document.createElement('button');eb.type='button';eb.className='pixel-btn bg-white px-3 py-1 rounded text-xs mt-2';eb.textContent='✏️ 내용 수정';eb.onclick=()=>startReportEdit(id);body.appendChild(eb)}
+  card.appendChild(body);list.appendChild(card)});
  updateReportSelectionUI();
+}
+var reportAdminOpen=false,editingReportId=null,editingReportDraft='';
+function setReportAdminOpen(open){reportAdminOpen=!!open;if(!reportAdminOpen){selectedReportIds.clear();editingReportId=null;editingReportDraft=''}const l=$('report-admin-locked'),b=$('report-admin-bar');if(l)l.classList.toggle('hidden',reportAdminOpen);if(b)b.classList.toggle('hidden',!reportAdminOpen);renderQuizErrorReports()}
+function openReportAdminUnlock(errMsg){
+ const extraHtml=`<label class="block text-xs font-bold text-slate-700">비밀번호<input id="report-admin-pw" type="password" autocomplete="off" class="mt-2 w-full border-2 border-slate-300 rounded-lg p-3 text-sm" onkeydown="if(event.key==='Enter'){event.preventDefault();handleGameNoticePrimary()}"></label>${errMsg?`<p class="text-xs font-bold text-rose-600 mt-2">${errMsg}</p>`:''}`;
+ showGameNotice('🔒 교사용 메뉴 열기','비밀번호를 입력하면 오류 신고를 수정하거나 삭제할 수 있어요.',{icon:'🔒',extraHtml,primaryLabel:'확인',cancelLabel:'취소',onCancel:()=>{},onPrimary:()=>{const v=($('report-admin-pw')?.value||'');if(v!=='1004#'){openReportAdminUnlock('비밀번호가 맞지 않아요.');return}setReportAdminOpen(true)}});
+ setTimeout(()=>$('report-admin-pw')?.focus(),60);
+}
+function closeQuizErrorReports(){setReportAdminOpen(false);hideModal('quiz-error-reports-modal')}
+function startReportEdit(id){const r=quizErrorReports.find(x=>String(x.id)===String(id));if(!r||!reportAdminOpen)return;editingReportId=String(id);editingReportDraft=r.detail||'';renderQuizErrorReports();setTimeout(()=>$('report-edit-input')?.focus(),30)}
+function cancelReportEdit(){editingReportId=null;editingReportDraft='';renderQuizErrorReports()}
+async function saveReportEdit(){
+ if(!reportAdminOpen||!editingReportId)return;const id=editingReportId,detail=editingReportDraft.trim();
+ if(!detail){alert('신고 내용을 입력해 주세요.');return}
+ try{
+  if(!window.updateQuizErrorReportInCloud)throw new Error('Firebase 서버에 연결되지 않았습니다.');
+  const editedAt=Date.now();await window.updateQuizErrorReportInCloud(id,{detail,editedAt});
+  quizErrorReports=quizErrorReports.map(r=>String(r.id)===id?{...r,detail,editedAt}:r);editingReportId=null;editingReportDraft='';renderQuizErrorReports();
+ }catch(e){console.error('오류 신고 수정 실패:',e);alert('오류 신고를 서버에서 수정하지 못했습니다. Firebase 연결과 보안 규칙을 확인해 주세요.')}
 }
 function reportCurrentQuizError(stage='문제 풀이 화면'){
  if(!currentActiveQuiz)return;
@@ -2175,9 +2208,10 @@ function reportCurrentQuizError(stage='문제 풀이 화면'){
 }
 async function openQuizErrorReports(){
  if(window.errorReportsReady)await window.errorReportsReady;
- renderQuizErrorReports();showModal('quiz-error-reports-modal');
+ setReportAdminOpen(false);showModal('quiz-error-reports-modal');
 }
 async function clearQuizErrorReports(){
+ if(!reportAdminOpen){openReportAdminUnlock();return}
  if(!confirm('학급 공용 오류 신고 기록을 모두 삭제할까요? 삭제하면 모든 사용자의 목록에서도 사라지며 되돌릴 수 없습니다.'))return;
  try{
   if(!window.clearQuizErrorReportsInCloud)throw new Error('Firebase 서버에 연결되지 않았습니다.');
