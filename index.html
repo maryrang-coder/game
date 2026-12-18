@@ -858,8 +858,8 @@ body.mode-game main{padding-top:8px!important}
 <div id="quiz-error-reports-modal" class="fixed inset-0 bg-slate-900/80 z-[86] hidden items-center justify-center p-4">
  <div class="modal-card pixel-box bg-white max-w-2xl w-full p-5 rounded-2xl space-y-4 border-rose-400 max-h-[92vh] overflow-y-auto">
   <div class="flex justify-between items-center"><h3 class="text-xl font-bold text-rose-900">🚩 퀴즈 오류 신고</h3><button onclick="hideModal('quiz-error-reports-modal')" class="pixel-btn bg-slate-200 px-3 py-2 rounded">✕</button></div>
-  <p class="text-xs text-slate-500">Firebase에 저장된 학급 공용 신고 목록입니다. 모든 사용자가 같은 목록을 확인합니다.</p><div id="quiz-error-reports-list" class="space-y-2"></div>
-  <button onclick="clearQuizErrorReports()" class="pixel-btn bg-rose-200 px-3 py-2 rounded text-xs">신고 기록 삭제</button>
+  <p class="text-xs text-slate-500">Firebase에 저장된 학급 공용 신고 목록입니다. 모든 사용자가 같은 목록을 확인합니다.</p><div class="flex flex-wrap items-center gap-2"><label class="text-xs font-bold inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="report-select-all" onchange="toggleAllErrorReports(this.checked)"> 전체 선택</label><button type="button" id="report-delete-selected" onclick="deleteSelectedQuizErrorReports()" disabled class="pixel-btn bg-rose-300 px-3 py-2 rounded text-xs font-bold">🗑 선택 삭제 (0)</button></div><div id="quiz-error-reports-list" class="space-y-2"></div>
+  <button onclick="clearQuizErrorReports()" class="pixel-btn bg-rose-200 px-3 py-2 rounded text-xs">신고 기록 전체 삭제</button>
  </div>
 </div>
 
@@ -1105,8 +1105,15 @@ window.quizIdentityReady = (async function initFirebaseSync() {
       }
     };
 
-    onSnapshot(errorReportCollection, (snapshot) => {
-      quizErrorReports = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+    window.deleteQuizErrorReportsInCloud = async (ids) => {
+      for (let i = 0; i < ids.length; i += 450) {
+        const batch = writeBatch(db);
+        ids.slice(i, i + 450).forEach(id => batch.delete(doc(errorReportCollection, String(id))));
+        await batch.commit();
+      }
+    };
+
+    onSnapshot(errorReportCollection, (snapshot) => {      quizErrorReports = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
       quizErrorReports.sort((a, b) => Number(b.reportedAt || 0) - Number(a.reportedAt || 0));
       renderQuizErrorReports();
       updateQuizErrorReportNotifications();
@@ -1752,6 +1759,7 @@ function getQuizListOrder(){
  return defaults.concat(others);
 }
 function renderQuizList(){
+ if(typeof renderQuizErrorReports==='function')try{renderQuizErrorReports()}catch(e){}
  const box=$('quiz-list-container');box.innerHTML='';
  if(!quizBank.length){box.innerHTML='<p class="text-center text-slate-400 py-8">등록된 퀴즈가 없습니다.</p>';return}
  getQuizListOrder().forEach(({q,no})=>{
@@ -2121,15 +2129,33 @@ function resumeQuizTimerAfterErrorReport(){
  clearInterval(timerInterval);timerInterval=setInterval(()=>{timerLeft--;$('trap-timer').textContent='⏱️ '+timerLeft+'초';saveGameProgress('quiz');if(timerLeft<=0){clearInterval(timerInterval);$('trap-timer').textContent='⏰ 시간 초과!';submitQuizAnswer(true)}},1000);
 }
 let quizErrorReports=[];
-function updateQuizErrorReportNotifications(){
+var selectedReportIds=new Set();
+function updateReportSelectionUI(){
+ selectedReportIds=new Set([...selectedReportIds].filter(id=>quizErrorReports.some(r=>String(r.id)===id)));
+ const n=selectedReportIds.size,total=quizErrorReports.length;
+ const b=$('report-delete-selected');if(b){b.disabled=!n;b.textContent=`🗑 선택 삭제 (${n})`}
+ const all=$('report-select-all');if(all){all.disabled=!total;all.checked=!!total&&n===total;all.indeterminate=n>0&&n<total}
+}
+function toggleErrorReport(id,on){id=String(id);if(on)selectedReportIds.add(id);else selectedReportIds.delete(id);updateReportSelectionUI()}
+function toggleAllErrorReports(on){selectedReportIds=new Set(on?quizErrorReports.map(r=>String(r.id)):[]);renderQuizErrorReports()}
+async function deleteSelectedQuizErrorReports(){
+ const ids=[...selectedReportIds];if(!ids.length)return;
+ if(!confirm(`선택한 오류 신고 ${ids.length}개를 삭제할까요? 모든 사용자의 목록에서도 사라지며 되돌릴 수 없습니다.`))return;
+ try{
+  if(!window.deleteQuizErrorReportsInCloud)throw new Error('Firebase 서버에 연결되지 않았습니다.');
+  await window.deleteQuizErrorReportsInCloud(ids);
+  quizErrorReports=quizErrorReports.filter(r=>!ids.includes(String(r.id)));selectedReportIds.clear();renderQuizErrorReports();updateQuizErrorReportNotifications();alert(`오류 신고 ${ids.length}개를 삭제했습니다.`);
+ }catch(e){console.error('오류 신고 선택 삭제 실패:',e);alert('오류 신고를 서버에서 삭제하지 못했습니다. Firebase 연결과 보안 규칙을 확인해 주세요.')}
+}function updateQuizErrorReportNotifications(){
  const count=quizErrorReports.length;
  const badge=$('quiz-error-report-badge');
  if(badge){badge.textContent=String(count);badge.classList.toggle('hidden',count===0);}
 }
 function renderQuizErrorReports(){
  const list=$('quiz-error-reports-list');if(!list)return;list.innerHTML='';
- if(!quizErrorReports.length){list.innerHTML='<p class="text-sm text-slate-400">접수된 신고가 없습니다.</p>';return;}
- quizErrorReports.forEach((r,i)=>{const card=document.createElement('div');card.className='border rounded-lg p-3 bg-rose-50 text-sm';const title=document.createElement('b');title.textContent=`${quizErrorReports.length-i}. ${r.question||'문제 정보 없음'}`;const detail=document.createElement('p');detail.className='mt-2';detail.textContent='신고 내용: '+(r.detail||'');const meta=document.createElement('p');meta.className='text-xs text-slate-500 mt-1';const date=typeof r.reportedAt==='number'?new Date(r.reportedAt):new Date(r.reportedAt||Date.now());meta.textContent=`출제자: ${r.author||'미상'} · 신고 위치: ${r.stage||'문제 풀이 화면'} · ${date.toLocaleString('ko-KR')}`;card.append(title,detail,meta);list.appendChild(card)});
+ if(!quizErrorReports.length){list.innerHTML='<p class="text-sm text-slate-400">접수된 신고가 없습니다.</p>';updateReportSelectionUI();return;}
+ quizErrorReports.forEach((r,i)=>{const id=String(r.id);const card=document.createElement('label');card.className='flex gap-3 items-start border rounded-lg p-3 bg-rose-50 text-sm cursor-pointer'+(selectedReportIds.has(id)?' ring-2 ring-rose-400':'');const cb=document.createElement('input');cb.type='checkbox';cb.className='mt-1 shrink-0 w-4 h-4';cb.checked=selectedReportIds.has(id);cb.onchange=()=>{toggleErrorReport(id,cb.checked);card.classList.toggle('ring-2',cb.checked);card.classList.toggle('ring-rose-400',cb.checked)};const body=document.createElement('div');body.className='min-w-0 flex-1';const title=document.createElement('b');title.textContent=`${quizErrorReports.length-i}. ${r.question||'문제 정보 없음'}`;const detail=document.createElement('p');detail.className='mt-2';detail.textContent='신고 내용: '+(r.detail||'');const meta=document.createElement('p');meta.className='text-xs text-slate-500 mt-1';const date=typeof r.reportedAt==='number'?new Date(r.reportedAt):new Date(r.reportedAt||Date.now());const liveQuiz=(r.quizId!==undefined&&r.quizId!==null)?quizBank.find(q=>String(q.id)===String(r.quizId)):null;const author=(liveQuiz&&liveQuiz.author)||r.author||'미상';meta.textContent=`출제자: ${author} · 신고 위치: ${r.stage||'문제 풀이 화면'} · ${date.toLocaleString('ko-KR')}`;body.append(title,detail,meta);card.append(cb,body);list.appendChild(card)});
+ updateReportSelectionUI();
 }
 function reportCurrentQuizError(stage='문제 풀이 화면'){
  if(!currentActiveQuiz)return;
@@ -2156,7 +2182,7 @@ async function clearQuizErrorReports(){
  try{
   if(!window.clearQuizErrorReportsInCloud)throw new Error('Firebase 서버에 연결되지 않았습니다.');
   await window.clearQuizErrorReportsInCloud();
-  quizErrorReports=[];renderQuizErrorReports();updateQuizErrorReportNotifications();alert('학급 공용 오류 신고를 모두 삭제했습니다.');
+  quizErrorReports=[];selectedReportIds.clear();renderQuizErrorReports();updateQuizErrorReportNotifications();alert('학급 공용 오류 신고를 모두 삭제했습니다.');
  }catch(e){console.error('오류 신고 삭제 실패:',e);alert('오류 신고를 서버에서 삭제하지 못했습니다. Firebase 연결과 보안 규칙을 확인해 주세요.');}
 }
 function downloadWrongRateReport(){
